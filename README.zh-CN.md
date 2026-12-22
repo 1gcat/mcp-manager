@@ -6,7 +6,7 @@
 
 # MCP Manager
 
-**基于纯 Rust 构建的轻量级原生桌面应用，一站式查看、编辑、探测、备份与同步 12 款主流编码 Agent 的用户级 MCP 服务配置。**
+**基于纯 Rust 构建的轻量级原生桌面应用，一站式查看、编辑、探测、备份与同步 13 款内置编码 Agent 配置的用户级 MCP 服务。**
 
 <p>
   <a href="./README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong>
@@ -58,7 +58,7 @@
 
 ## 核心特性
 
-- **12 款内置编码 Agent** — 自动扫描约定配置路径并内置官方品牌 PNG 图标（单色徽标提供深浅色双变体），涵盖 Google Antigravity、Cursor、Claude Code、Claude Desktop、OpenAI Codex、VS Code、Windsurf、Gemini CLI、ZCode、Qoder 与 DeepSeek Harness（Web / Desktop）。
+- **13 款内置编码 Agent 配置** — 自动扫描约定配置路径并内置官方品牌 PNG 图标（单色徽标提供深浅色双变体），涵盖 Google Antigravity、Cursor、Claude Code、Claude Desktop、OpenAI Codex、VS Code、Windsurf、Gemini CLI、ZCode、Qoder 与 DeepSeek Harness（Global / Web / Desktop）。
 - **Precision Inspector 工作区** — 极简发丝线 `服务列表` 表格与语法高亮 `源码` 编辑器（JSON / JSONC / TOML / YAML），支持 JSON/JSONC 粘贴导入；右侧可拖拽调整宽度的检视器提供 `诊断`、`配置`、`JSON` 三标签页，并使用结构化键值编辑器管理 `env` 与 HTTP `headers`。
 - **内置 MCP 连接探测** — 原生 JSON-RPC 2.0 探测器支持 `stdio`、Streamable HTTP 与旧版 SSE；支持单条测试或可取消的整份文档 `全部测试`，实时查看握手信息、协议版本、能力列表、已发现工具、资源、提示词、延迟、HTTP 状态与 `stderr` 日志。
 - **差异感知同步工作台与 `同步到…`** — 在同步工作台并排比较任意源文档与目标文档的字段级差异，或通过检视器 `同步到…` 弹层快速推送单条服务；支持确认后自动创建缺失的目标配置文件，并安全跳过目标不支持的传输类型。
@@ -83,6 +83,7 @@
 | <img src="./crates/mcp-app/assets/logos/gemini.png" width="18" height="18" align="top" alt="Gemini CLI" />&nbsp; **Gemini CLI** | JSON / JSONC | 是 | `stdio`, `sse`, `http` | `~/.gemini/settings.json` |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="./crates/mcp-app/assets/logos/zcode-dark.png" /><img src="./crates/mcp-app/assets/logos/zcode.png" width="18" height="18" align="top" alt="ZCode" /></picture>&nbsp; **ZCode** | JSON / JSONC | 是 | `stdio`, `sse`, `http` | `~/.zcode/cli/config.json` |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="./crates/mcp-app/assets/logos/qoder-dark.png" /><img src="./crates/mcp-app/assets/logos/qoder.png" width="18" height="18" align="top" alt="Qoder" /></picture>&nbsp; **Qoder** | JSON / JSONC | 是 | `stdio`, `sse`, `http` | `$QODER_CONFIG_DIR/settings.json`（回退 `~/.qoder/settings.json`） |
+| <img src="./crates/mcp-app/assets/logos/deepseek.png" width="18" height="18" align="top" alt="DeepSeek Harness (Global)" />&nbsp; **DeepSeek Harness (Global)** | YAML | 是 | `stdio`, `http` | `$DSH_HOME/cordis.patch.yml`（回退 `~/.dsh/cordis.patch.yml`） |
 | <img src="./crates/mcp-app/assets/logos/deepseek.png" width="18" height="18" align="top" alt="DeepSeek Harness (Web)" />&nbsp; **DeepSeek Harness (Web)** | YAML | 是 | `stdio`, `http` | `$DSH_HOME/profiles/web/cordis.patch.yml`（回退 `~/.dsh/profiles/web/cordis.patch.yml`） |
 | <img src="./crates/mcp-app/assets/logos/deepseek.png" width="18" height="18" align="top" alt="DeepSeek Harness (Desktop)" />&nbsp; **DeepSeek Harness (Desktop)** | YAML | 是 | `stdio`, `http` | `$DSH_HOME/profiles/desktop/cordis.patch.yml`（回退 `~/.dsh/profiles/desktop/cordis.patch.yml`） |
 
@@ -153,7 +154,7 @@ cargo build --release
 ```text
 mcp-manager/
 ├── crates/
-│   ├── mcp-core/        纯 Rust 核心库（领域模型、12 个适配器、扫描、同步、探测、Git 备份）
+│   ├── mcp-core/        纯 Rust 核心库（领域模型、13 个适配器、扫描、同步、探测、Git 备份）
 │   └── mcp-app/         原生 cpui 桌面应用（二进制名 mcp-manager）、多语言、品牌图标、UI 冒烟测试
 ├── AGENTS.md            面向编码 Agent 的开发规范
 ├── Cargo.toml           Workspace 清单（Edition 2024，MSRV 1.89）

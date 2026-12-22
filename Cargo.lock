@@ -1494,7 +1494,7 @@ dependencies = [
 
 [[package]]
 name = "mcp-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cpui",
  "cpui-icons",
@@ -1507,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "mcp-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "dirs",

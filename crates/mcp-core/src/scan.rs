@@ -76,7 +76,7 @@ mod tests {
     use crate::domain::{McpEntry, Transport};
 
     #[test]
-    fn scan_all_returns_all_twelve_agents_with_antigravity_first() {
+    fn scan_all_returns_all_thirteen_agents_with_antigravity_first() {
         let data_root = tempfile::tempdir().unwrap();
         let docs = scan_all(data_root.path()).unwrap();
         let ids: Vec<_> = docs
@@ -84,7 +84,7 @@ mod tests {
             .filter(|d| d.kind == DocKind::Agent)
             .map(|d| d.id.as_str())
             .collect();
-        assert_eq!(ids.len(), 12);
+        assert_eq!(ids.len(), 13);
         assert_eq!(ids[0], "antigravity");
         assert_eq!(
             ids,
@@ -99,6 +99,7 @@ mod tests {
                 "gemini-cli",
                 "zcode",
                 "qoder",
+                "deepseek-global",
                 "deepseek-web",
                 "deepseek-desktop",
             ]

@@ -6,7 +6,7 @@
 
 # MCP Manager
 
-**Lightweight, pure-Rust desktop manager for inspecting, editing, testing, backing up, and syncing user-level MCP server configurations across 12 coding agents.**
+**Lightweight, pure-Rust desktop manager for inspecting, editing, testing, backing up, and syncing user-level MCP server configurations across 13 coding agent profiles.**
 
 <p>
   <strong>English</strong> &nbsp;·&nbsp; <a href="./README.zh-CN.md">简体中文</a>
@@ -58,7 +58,7 @@ Managing Model Context Protocol (MCP) servers across a growing fleet of AI codin
 
 ## Features
 
-- **12 Built-in Coding Agents** — automatic path discovery with official brand PNG logos (including light/dark variants for monochrome marks) across Google Antigravity, Cursor, Claude Code, Claude Desktop, OpenAI Codex, VS Code, Windsurf, Gemini CLI, ZCode, Qoder, and DeepSeek Harness (Web & Desktop).
+- **13 Built-in Coding Agent Profiles** — automatic path discovery with official brand PNG logos (including light/dark variants for monochrome marks) across Google Antigravity, Cursor, Claude Code, Claude Desktop, OpenAI Codex, VS Code, Windsurf, Gemini CLI, ZCode, Qoder, and DeepSeek Harness (Global, Web & Desktop).
 - **Precision Inspector Workspace** — hairline `Servers` table and syntax-highlighted `Source` editor (JSON / JSONC / TOML / YAML) with JSON/JSONC paste import, paired with a resizable right inspector (`Diagnostics`, `Configuration`, `JSON`) featuring structured key/value editors for `env` and HTTP `headers`.
 - **Built-in MCP Connection Probing** — native JSON-RPC 2.0 probes over `stdio`, Streamable HTTP, and legacy SSE; run individual probes or cancellable document-wide `Test all` to inspect handshake metadata, protocol version, capabilities, discovered tools, resources, prompts, latency, HTTP status, and `stderr` logs.
 - **Diff-Aware Sync Workbench & `Sync to…`** — compare any source and target agent or template side by side with field-level diffs, push individual servers from the inspector `Sync to…` popover, auto-create missing target files with confirmation, and safely skip incompatible transports.
@@ -83,6 +83,7 @@ Managing Model Context Protocol (MCP) servers across a growing fleet of AI codin
 | <img src="./crates/mcp-app/assets/logos/gemini.png" width="18" height="18" align="top" alt="Gemini CLI" />&nbsp; **Gemini CLI** | JSON / JSONC | Yes | `stdio`, `sse`, `http` | `~/.gemini/settings.json` |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="./crates/mcp-app/assets/logos/zcode-dark.png" /><img src="./crates/mcp-app/assets/logos/zcode.png" width="18" height="18" align="top" alt="ZCode" /></picture>&nbsp; **ZCode** | JSON / JSONC | Yes | `stdio`, `sse`, `http` | `~/.zcode/cli/config.json` |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="./crates/mcp-app/assets/logos/qoder-dark.png" /><img src="./crates/mcp-app/assets/logos/qoder.png" width="18" height="18" align="top" alt="Qoder" /></picture>&nbsp; **Qoder** | JSON / JSONC | Yes | `stdio`, `sse`, `http` | `$QODER_CONFIG_DIR/settings.json` (fallback `~/.qoder/settings.json`) |
+| <img src="./crates/mcp-app/assets/logos/deepseek.png" width="18" height="18" align="top" alt="DeepSeek Harness (Global)" />&nbsp; **DeepSeek Harness (Global)** | YAML | Yes | `stdio`, `http` | `$DSH_HOME/cordis.patch.yml` (fallback `~/.dsh/cordis.patch.yml`) |
 | <img src="./crates/mcp-app/assets/logos/deepseek.png" width="18" height="18" align="top" alt="DeepSeek Harness (Web)" />&nbsp; **DeepSeek Harness (Web)** | YAML | Yes | `stdio`, `http` | `$DSH_HOME/profiles/web/cordis.patch.yml` (fallback `~/.dsh/profiles/web/cordis.patch.yml`) |
 | <img src="./crates/mcp-app/assets/logos/deepseek.png" width="18" height="18" align="top" alt="DeepSeek Harness (Desktop)" />&nbsp; **DeepSeek Harness (Desktop)** | YAML | Yes | `stdio`, `http` | `$DSH_HOME/profiles/desktop/cordis.patch.yml` (fallback `~/.dsh/profiles/desktop/cordis.patch.yml`) |
 
@@ -153,7 +154,7 @@ There is no `data/cache` directory by design.
 ```text
 mcp-manager/
 ├── crates/
-│   ├── mcp-core/        Pure-Rust core library (domain, 12 adapters, scan, sync, probes, Git backup)
+│   ├── mcp-core/        Pure-Rust core library (domain, 13 adapters, scan, sync, probes, Git backup)
 │   └── mcp-app/         Native cpui desktop app (binary: mcp-manager), locales, brand logos, UI smoke tests
 ├── AGENTS.md            Guidance for coding agents
 ├── Cargo.toml           Workspace manifest (Edition 2024, MSRV 1.89)

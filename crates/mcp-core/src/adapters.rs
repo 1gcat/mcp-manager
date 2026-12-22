@@ -149,6 +149,7 @@ pub fn all_agent_adapters() -> Vec<Box<dyn AgentAdapter>> {
         Box::new(gemini_cli::GeminiCliAdapter::new()),
         Box::new(zcode::ZcodeAdapter::new()),
         Box::new(qoder::QoderAdapter::new()),
+        Box::new(deepseek::DeepseekAdapter::global()),
         Box::new(deepseek::DeepseekAdapter::web()),
         Box::new(deepseek::DeepseekAdapter::desktop()),
     ]
@@ -196,6 +197,13 @@ pub fn resolve_agent_by_id(id: &str, path: Option<PathBuf>) -> AppResult<Box<dyn
             Some(p) => Box::new(qoder::QoderAdapter::with_path(p)),
             None => Box::new(qoder::QoderAdapter::new()),
         },
+        "deepseek-global" => match path {
+            Some(p) => Box::new(deepseek::DeepseekAdapter::with_profile_path(
+                deepseek::DeepseekProfile::Global,
+                p,
+            )),
+            None => Box::new(deepseek::DeepseekAdapter::global()),
+        },
         // Legacy id `"deepseek"` maps to the web profile.
         "deepseek" | "deepseek-web" => match path {
             Some(p) => Box::new(deepseek::DeepseekAdapter::with_profile_path(
@@ -221,9 +229,9 @@ mod registry_tests {
     use super::*;
 
     #[test]
-    fn all_agent_adapters_returns_all_twelve_in_order() {
+    fn all_agent_adapters_returns_all_thirteen_in_order() {
         let adapters = all_agent_adapters();
-        assert_eq!(adapters.len(), 12);
+        assert_eq!(adapters.len(), 13);
         let ids: Vec<_> = adapters.iter().map(|a| a.id()).collect();
         assert_eq!(
             ids,
@@ -238,6 +246,7 @@ mod registry_tests {
                 "gemini-cli",
                 "zcode",
                 "qoder",
+                "deepseek-global",
                 "deepseek-web",
                 "deepseek-desktop",
             ]
@@ -258,19 +267,20 @@ mod registry_tests {
                 "qoder",
                 "deepseek",
                 "deepseek",
+                "deepseek",
             ]
         );
         let shared: Vec<_> = adapters.iter().map(|a| a.is_shared_config()).collect();
         assert_eq!(
             shared,
             vec![
-                false, false, true, false, true, false, false, true, true, true, true, true
+                false, false, true, false, true, false, false, true, true, true, true, true, true
             ]
         );
     }
 
     #[test]
-    fn resolve_agent_by_id_handles_all_twelve_legacy_deepseek_and_override() {
+    fn resolve_agent_by_id_handles_all_thirteen_legacy_deepseek_and_override() {
         let custom = PathBuf::from("custom-config.file");
         for id in [
             "antigravity",
@@ -283,6 +293,7 @@ mod registry_tests {
             "gemini-cli",
             "zcode",
             "qoder",
+            "deepseek-global",
             "deepseek-web",
             "deepseek-desktop",
         ] {

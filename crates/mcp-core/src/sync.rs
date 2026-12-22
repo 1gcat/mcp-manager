@@ -569,7 +569,10 @@ mod tests {
             format_id: format_id.into(),
             present,
             entry_count: None,
-            shared_file: matches!(id, "codex" | "deepseek-web" | "deepseek-desktop"),
+            shared_file: matches!(
+                id,
+                "codex" | "deepseek-global" | "deepseek-web" | "deepseek-desktop"
+            ),
         }
     }
 
@@ -1358,6 +1361,19 @@ command = "keep"
         assert_eq!(legacy_adapter.id(), "deepseek-web");
         assert_eq!(legacy_adapter.config_path().unwrap(), dsh_path);
 
+        let global_adapter = resolve_doc(
+            data_root.path(),
+            &agent_doc(
+                "deepseek-global",
+                "DeepSeek Harness (Global)",
+                dsh_path.clone(),
+                "dsh-cordis-patch-yaml",
+            ),
+        )
+        .unwrap();
+        assert_eq!(global_adapter.id(), "deepseek-global");
+        assert_eq!(global_adapter.config_path().unwrap(), dsh_path);
+
         let meta = template_store::create_template(data_root.path(), "T1").unwrap();
         let tpl_adapter =
             resolve_doc(data_root.path(), &template_doc(&meta, data_root.path())).unwrap();
@@ -1366,6 +1382,86 @@ command = "keep"
             tpl_adapter.config_path().unwrap(),
             template_store::template_mcp_path(data_root.path(), &meta.id).unwrap()
         );
+    }
+
+    #[test]
+    fn deepseek_sync_uses_manager_server_for_web_desktop_and_client_for_global() {
+        let data_root = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let web_path = dir.path().join("web.cordis.patch.yml");
+        let desktop_path = dir.path().join("desktop.cordis.patch.yml");
+        let global_path = dir.path().join("global.cordis.patch.yml");
+
+        std::fs::write(
+            &web_path,
+            r#"- id: mcp-manager
+  config:
+    servers:
+      from-mgr:
+        transport: streamable-http
+        url: https://mgr.example.com/mcp
+        headers:
+          Authorization: 'Bearer ${credential:MGR_TOKEN}'
+        enabled: false
+"#,
+        )
+        .unwrap();
+
+        let web = agent_doc(
+            "deepseek-web",
+            "DeepSeek Harness (Web)",
+            web_path,
+            "dsh-cordis-patch-yaml",
+        );
+        let desktop = agent_doc(
+            "deepseek-desktop",
+            "DeepSeek Harness (Desktop)",
+            desktop_path.clone(),
+            "dsh-cordis-patch-yaml",
+        );
+        let global = agent_doc(
+            "deepseek-global",
+            "DeepSeek Harness (Global)",
+            global_path.clone(),
+            "dsh-cordis-patch-yaml",
+        );
+
+        let names = vec!["from-mgr".to_string()];
+        let to_desktop = apply_sync(
+            data_root.path(),
+            SyncRequest {
+                source: web.clone(),
+                target: desktop,
+                names: names.clone(),
+                confirm_overwrite: false,
+                confirm_create_target: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(to_desktop.len(), 1);
+        assert_eq!(to_desktop[0].status, "added");
+        let desktop_raw = std::fs::read_to_string(&desktop_path).unwrap();
+        assert!(desktop_raw.contains("@deepseek-ai/dsh-mcp-manager/server"));
+        assert!(desktop_raw.contains("disabled: true"));
+        assert!(!desktop_raw.contains("enabled:"));
+        assert!(desktop_raw.contains("${credential:MGR_TOKEN}"));
+
+        let to_global = apply_sync(
+            data_root.path(),
+            SyncRequest {
+                source: web,
+                target: global,
+                names,
+                confirm_overwrite: false,
+                confirm_create_target: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(to_global.len(), 1);
+        assert_eq!(to_global[0].status, "added");
+        let global_raw = std::fs::read_to_string(&global_path).unwrap();
+        assert!(global_raw.contains("@deepseek-ai/dsh-mcp-client"));
+        assert!(global_raw.contains("${credential:MGR_TOKEN}"));
     }
 
     #[test]

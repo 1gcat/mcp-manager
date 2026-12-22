@@ -941,7 +941,7 @@ mod tests {
             all.iter()
                 .filter(|i| i.group == QuickJumpGroup::Agent)
                 .count()
-                == 12
+                == 13
         );
         assert!(
             all.iter()

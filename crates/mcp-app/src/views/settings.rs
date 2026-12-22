@@ -612,14 +612,14 @@ mod tests {
         assert_eq!(persisted.scan_interval_ms, 5_000);
         assert_eq!(persisted.probe_timeout_ms, 20_000);
 
-        // All 12 built-in agents are shown in Agent Config Paths table.
+        // All 13 built-in agents are shown in Agent Config Paths table.
         let agent_count = harness
             .app
             .docs
             .iter()
             .filter(|d| d.kind == DocKind::Agent)
             .count();
-        assert_eq!(agent_count, 12);
+        assert_eq!(agent_count, 13);
         assert!(harness.find(Role::Label, "Cursor").is_some());
 
         let _ = std::fs::remove_dir_all(&data_root);

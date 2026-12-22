@@ -51,7 +51,7 @@ Cargo mirror: `.cargo/config.toml` (rsproxy sparse index). Do not point crates.i
 
 - Full UI supports **Windows, macOS, and Linux**.
 - Cursor / VS Code / Qoder / ZCode / Gemini CLI / Antigravity configs may be JSONC (comments / trailing commas) — use the JSONC path in adapters, not raw `serde_json` alone.
-- DeepSeek has **web** and **desktop** profiles (`deepseek-web` / `deepseek-desktop`; legacy id `deepseek` -> web).
+- DeepSeek has **global**, **web**, and **desktop** profiles (`deepseek-global` / `deepseek-web` / `deepseek-desktop`; legacy id `deepseek` -> web), and reads/writes all three DeepSeek Harness MCP formats (`@deepseek-ai/dsh-mcp-manager/server`, `@deepseek-ai/dsh-mcp-manager` `config.servers`, and `@deepseek-ai/dsh-mcp-client`).
 - Use key/value editors for `env` and HTTP `headers` — do not reintroduce raw JSON textareas.
 
 ## Specs
