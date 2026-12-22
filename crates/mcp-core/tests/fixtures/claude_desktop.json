@@ -1,0 +1,12 @@
+{
+  "globalShortcut": "Ctrl+Space",
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\work"],
+      "env": {
+        "LOG_LEVEL": "info"
+      }
+    }
+  }
+}

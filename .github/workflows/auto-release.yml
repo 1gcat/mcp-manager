@@ -1,0 +1,112 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - Cargo.toml
+
+concurrency:
+  group: auto-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect Cargo.toml Version Bump
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check whether workspace version changed
+        id: check
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          read_version() {
+            python3 -c '
+          import sys, tomllib
+          data = tomllib.loads(sys.stdin.read())
+          print(data.get("workspace", {}).get("package", {}).get("version", ""))
+          '
+          }
+
+          NEW_VER=$(read_version < Cargo.toml)
+          if [[ -z "$NEW_VER" ]]; then
+            echo "::error::Could not read [workspace.package].version from Cargo.toml"
+            exit 1
+          fi
+
+          if ! [[ "$NEW_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semver in Cargo.toml: ${NEW_VER}"
+            exit 1
+          fi
+
+          TAG="v${NEW_VER}"
+          echo "version=${NEW_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$BEFORE_SHA" == "0000000000000000000000000000000000000000" ]]; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Auto Release Skipped"
+              echo "Initial push to \`main\` detected (\`${NEW_VER}\`)."
+              echo "To publish the initial release, push tag \`${TAG}\` or trigger the **Release** workflow manually."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          OLD_VER=""
+          if git cat-file -e "${BEFORE_SHA}:Cargo.toml" 2>/dev/null; then
+            OLD_VER=$(git show "${BEFORE_SHA}:Cargo.toml" | read_version)
+          fi
+
+          if [[ "$OLD_VER" == "$NEW_VER" ]]; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Auto Release Skipped"
+              echo "\`Cargo.toml\` changed without bumping \`[workspace.package].version\` (still \`${NEW_VER}\`)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ -n "$(git ls-remote --tags origin "refs/tags/${TAG}")" ]]; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Auto Release Skipped"
+              echo "Version changed (\`${OLD_VER:-<none>}\` -> \`${NEW_VER}\`), but tag \`${TAG}\` already exists on origin."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Version Bump Detected"
+            echo "- Previous version: \`${OLD_VER:-<none>}\`"
+            echo "- New version: \`${NEW_VER}\`"
+            echo "- Target tag: \`${TAG}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Build and Publish Release
+    needs: detect
+    if: needs.detect.outputs.should_release == 'true'
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write

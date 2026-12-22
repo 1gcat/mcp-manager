@@ -1,0 +1,18 @@
+- insert:
+    - id: theme-plugin
+      name: '@deepseek-ai/dsh-theme'
+      config:
+        theme: dark
+    - id: mcp-github
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: github
+        transport: stdio
+        command: npx
+        args: ['-y', '@modelcontextprotocol/server-github']
+        env:
+          GITHUB_TOKEN: !!js process.exit(1)
+          PLAIN: hello
+        toolCallTimeoutMs: 60000
+- merge:
+    keep: true

@@ -1,0 +1,24 @@
+# Logs
+logs
+*.log
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.sw?
+*.local
+
+.vscode/
+
+.worktrees
+.superpowers/
+superpowers/
+
+# Local cargo cache (worktree)
+.cargo-home/
+
+# Rust build output
+/target/

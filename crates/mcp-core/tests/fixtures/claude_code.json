@@ -1,0 +1,28 @@
+{
+  "projects": {
+    "/work/repo": {
+      "hasTrustDialogAccepted": true,
+      "mcpServers": {}
+    }
+  },
+  "oauthAccount": {
+    "email": "a@b",
+    "organizationUuid": "org-123"
+  },
+  "mcpServers": {
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp",
+      "headers": {
+        "X-Api-Key": "cc-key"
+      }
+    },
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "env": {
+        "MEMORY_FILE": "memory.json"
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  // Keep user preferences intact
+  "theme": "Default",
+  "model": "gemini-2.5-pro",
+  "mcpServers": {
+    "http-srv": {
+      "httpUrl": "https://gemini.example.com/http",
+      "headers": {
+        "X-Client": "gemini-cli"
+      }
+    },
+    "sse-srv": {
+      "url": "https://gemini.example.com/sse"
+    },
+    "local": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+    },
+  }
+}

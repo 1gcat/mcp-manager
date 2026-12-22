@@ -1,0 +1,392 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Publish as a draft release instead of publishing immediately"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      draft:
+        description: "Publish as a draft release instead of publishing immediately"
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUST_BACKTRACE: 1
+  # Override .cargo/config.toml (rsproxy.cn) on GitHub-hosted runners
+  # without modifying tracked files.
+  CARGO_SOURCE_RSPROXY_REGISTRY: sparse+https://index.crates.io/
+
+jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      base_version: ${{ steps.meta.outputs.base_version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      draft: ${{ steps.meta.outputs.draft }}
+      make_latest: ${{ steps.meta.outputs.make_latest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve and validate release metadata
+        id: meta
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DRAFT: ${{ inputs.draft == true }}
+        run: |
+          set -euo pipefail
+
+          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if ! [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid semver in Cargo.toml: ${VERSION}"
+            exit 1
+          fi
+
+          BASE_VERSION="${BASH_REMATCH[1]}"
+          TAG="v${VERSION}"
+
+          if [[ "$REF_TYPE" == "tag" && "$REF_NAME" != "$TAG" ]]; then
+            echo "::error::Git tag '${REF_NAME}' does not match Cargo.toml version '${VERSION}' (expected '${TAG}')"
+            exit 1
+          fi
+
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+
+          if [[ "$INPUT_DRAFT" == "true" ]]; then
+            DRAFT="true"
+          else
+            DRAFT="false"
+          fi
+
+          if [[ "$DRAFT" == "false" && "$PRERELEASE" == "false" ]]; then
+            MAKE_LATEST="true"
+          else
+            MAKE_LATEST="false"
+          fi
+
+          {
+            echo "version=${VERSION}"
+            echo "base_version=${BASE_VERSION}"
+            echo "tag=${TAG}"
+            echo "prerelease=${PRERELEASE}"
+            echo "draft=${DRAFT}"
+            echo "make_latest=${MAKE_LATEST}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Release Metadata"
+            echo "- Version: \`${VERSION}\`"
+            echo "- Tag: \`${TAG}\`"
+            echo "- Prerelease: \`${PRERELEASE}\`"
+            echo "- Draft: \`${DRAFT}\`"
+            echo "- Mark as Latest: \`${MAKE_LATEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Pre-Release Quality Gate
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcb1-dev \
+            fonts-dejavu-core
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-stable
+
+      - name: Run fmt, clippy, and workspace tests
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            os: windows-2025
+            platform: windows
+            msvc_arch: ""
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            platform: windows
+            msvc_arch: arm64
+          - target: aarch64-apple-darwin
+            os: macos-15
+            platform: macos
+            msvc_arch: ""
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            platform: macos
+            msvc_arch: ""
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+            platform: linux
+            msvc_arch: ""
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            platform: linux
+            msvc_arch: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux native dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcb1-dev
+
+      - name: Configure MSVC ARM64 developer environment
+        if: matrix.msvc_arch != ''
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Use Ninja generator for aws-lc-sys on Windows ARM64
+        if: matrix.msvc_arch == 'arm64'
+        shell: pwsh
+        run: echo "CMAKE_GENERATOR=Ninja" >> $env:GITHUB_ENV
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin mcp-manager
+
+      - name: Package Windows archive (.zip)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkg = "mcp-manager-$env:TAG-$env:TARGET"
+          $stage = Join-Path "staging" $pkg
+          New-Item -ItemType Directory -Force -Path $stage, "dist" | Out-Null
+
+          Copy-Item "target/$env:TARGET/release/mcp-manager.exe" $stage
+          Copy-Item "README.md", "README.zh-CN.md", "LICENSE" $stage
+
+          Compress-Archive -Path $stage -DestinationPath "dist/$pkg.zip" -CompressionLevel Optimal -Force
+
+      - name: Package macOS disk image (.dmg)
+        if: matrix.platform == 'macos'
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BASE_VERSION: ${{ needs.prepare.outputs.base_version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          bash .github/scripts/package-macos.sh \
+            "target/${TARGET}/release/mcp-manager" \
+            "$VERSION" \
+            "$BASE_VERSION" \
+            "$TAG" \
+            "$TARGET" \
+            "dist"
+
+      - name: Package Linux archive (.tar.gz)
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          PKG="mcp-manager-${TAG}-${TARGET}"
+          STAGE="staging/${PKG}"
+          mkdir -p "$STAGE" dist
+
+          install -m 0755 "target/${TARGET}/release/mcp-manager" "${STAGE}/mcp-manager"
+          cp crates/mcp-app/assets/icon.png "${STAGE}/icon.png"
+          cp README.md README.zh-CN.md LICENSE "${STAGE}/"
+
+          cat > "${STAGE}/mcp-manager.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=MCP Manager
+          Comment=Native desktop manager for user-level MCP server configurations
+          Exec=mcp-manager
+          Icon=mcp-manager
+          Terminal=false
+          Categories=Development;Utility;
+          StartupWMClass=io.mcpmanager.app
+          EOF
+
+          tar -czf "dist/${PKG}.tar.gz" -C staging "$PKG"
+
+      - name: Upload packaged artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs:
+      - prepare
+      - verify
+      - build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download packaged artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+
+          shopt -s nullglob
+          archives=(dist/mcp-manager-*)
+          if [[ "${#archives[@]}" -ne 6 ]]; then
+            echo "::error::Expected 6 release archives, found ${#archives[@]}"
+            ls -la dist
+            exit 1
+          fi
+
+          (
+            cd dist
+            sha256sum mcp-manager-* > ../SHA256SUMS.txt
+          )
+          mv SHA256SUMS.txt dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+
+      - name: Generate build provenance attestations
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.dmg
+            dist/*.tar.gz
+
+      - name: Prepare release notes header
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          cat > release-body.md <<EOF
+          ### Downloads
+
+          | Platform | Architecture | Package |
+          |----------|--------------|---------|
+          | **Windows** | x64 / ARM64 | \`mcp-manager-${TAG}-*-pc-windows-msvc.zip\` |
+          | **macOS** | Apple Silicon / Intel | \`mcp-manager-${TAG}-*-apple-darwin.dmg\` |
+          | **Linux** | x64 / ARM64 | \`mcp-manager-${TAG}-*-unknown-linux-gnu.tar.gz\` |
+
+          > **Portable data:** All settings, templates, Git snapshots, and logs live in \`./data\` next to the executable (or next to \`MCP Manager.app\` on macOS).
+          >
+          > **macOS note:** Release builds are currently ad-hoc signed without an Apple Developer ID certificate. If Gatekeeper blocks first launch, run:
+          > \`\`\`bash
+          > xattr -dr com.apple.quarantine "/Applications/MCP Manager.app"
+          > \`\`\`
+
+          ### Verification
+
+          \`\`\`bash
+          # Verify SHA-256 checksums
+          sha256sum -c SHA256SUMS.txt --ignore-missing
+
+          # Verify GitHub build provenance attestation (optional, requires GitHub CLI)
+          gh attestation verify <downloaded-file> --repo ${REPO}
+          \`\`\`
+
+          ---
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: MCP Manager ${{ needs.prepare.outputs.tag }}
+          body_path: release-body.md
+          generate_release_notes: true
+          draft: ${{ needs.prepare.outputs.draft == 'true' }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.prepare.outputs.make_latest }}
+          fail_on_unmatched_files: true
+          files: dist/*

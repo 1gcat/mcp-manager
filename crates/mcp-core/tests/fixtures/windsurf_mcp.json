@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "ws-primary": {
+      "serverUrl": "https://ws.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ws-token"
+      }
+    },
+    "ws-legacy": {
+      "url": "https://legacy.example.com/mcp"
+    },
+    "local": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"]
+    }
+  }
+}

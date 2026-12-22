@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "legacy-remote": {
+      "serverUrl": "https://ag.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ag-token"
+      }
+    },
+    "local-fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    }
+  }
+}

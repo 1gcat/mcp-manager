@@ -1,0 +1,332 @@
+# MCP Manager — English (en-US) source catalog
+
+## Application & Navigation
+app-title = MCP Manager
+loading = Loading…
+error = Error
+success = Success
+em-dash = —
+jump = Jump…
+agents = Agents
+templates = Templates
+not-installed = Not installed
+sync-workbench = Sync Workbench
+git-snapshots = Git Snapshots
+settings = Settings
+rescan = Rescan
+scanning = Scanning…
+shared-config = Shared config
+present = Found
+missing = Not found
+kind-agent = Agent
+kind-template = Template
+agents-count = { $count } agents
+templates-count = { $count } templates
+entries-count = { $count ->
+    [one] 1 server
+   *[other] { $count } servers
+}
+platform-unsupported-title = Not supported on this platform
+platform-unsupported-body = This operating system is not supported yet. MCP Manager supports Windows, macOS, and Linux.
+
+## Theme
+theme-label = Theme
+theme-auto = Auto
+theme-system = System
+theme-light = Light
+theme-dark = Dark
+
+## Language
+lang-label = Language
+lang-system = System
+lang-zh = 简体中文
+lang-en = English
+lang-hint = Follow system uses the OS language. Manual selection is saved in app.json.
+
+## Document Workspace
+servers = Servers
+source = Source
+test-all = Test all
+cancel-tests = Cancel tests
+add-server = Add server
+filter-placeholder = Filter servers…
+paste-json = Paste JSON
+reveal-file = Reveal file
+missing-config = Config file not found
+missing-config-hint = No configuration file exists at the expected path yet.
+create-config = Create config
+no-servers = No MCP servers configured in this document.
+no-servers-filtered = No servers match the current filter.
+empty-select-title = Select a document
+empty-select-body = Choose an agent or template from the sidebar to inspect and edit its MCP servers.
+col-server = Server
+col-proto = Protocol
+col-target = Target
+col-health = Health
+proto-stdio = stdio
+proto-http = HTTP
+proto-sse = SSE
+proto-other = other
+
+## Health Status
+status-untested = Untested
+status-testing = Testing…
+status-connected = Connected
+status-failed = Failed
+status-timeout = Timeout
+status-unsupported = Unsupported
+
+## Source Editor
+save = Save
+revert = Revert
+valid-source = Valid syntax
+invalid-source = Invalid syntax: { $message }
+source-saved = Source saved.
+source-format = Format: { $format }
+unsaved-changes = Unsaved changes
+lines-count = { $count ->
+    [one] 1 line
+   *[other] { $count } lines
+}
+
+## Inspector
+tab-diagnostics = Diagnostics
+tab-configuration = Configuration
+tab-json = JSON
+test = Test
+sync-to = Sync to…
+duplicate = Duplicate
+delete = Delete
+handshake = Handshake
+server-info = Server info
+capabilities = Capabilities
+discovered-tools = Discovered tools
+resources = Resources
+prompts = Prompts
+stderr-log = Stderr log
+latency-ms = { $ms } ms
+protocol-version = Protocol { $version }
+no-probe-yet = Run Test to inspect handshake details, tools, resources, and prompts.
+no-tools = No tools reported.
+no-resources = No resources reported.
+no-prompts = No prompts reported.
+no-stderr = No stderr output captured.
+probe-running = Connecting to server…
+probe-error = Probe failed: { $message }
+copy-json = Copy JSON
+copied = Copied
+save-and-test = Save & Test
+field-name = Name
+field-name-required = Server name is required.
+field-name-exists = Server "{ $name }" already exists in this document.
+field-transport = Transport
+field-command = Command
+field-command-required = Command is required for stdio servers.
+field-args = Arguments
+field-args-hint = One argument per line
+field-url = URL
+field-url-required = URL is required for remote servers.
+field-headers = Headers
+field-env = Environment variables
+field-key-placeholder = KEY
+field-value-placeholder = value
+add-row = Add row
+remove-row = Remove row
+duplicate-key = Duplicate key: { $key }
+empty-key = Key cannot be empty when a value is set.
+unsupported-transport = This transport is not supported by { $agent }.
+shared-config-notice = Shared config file — non-MCP settings are preserved on write.
+will-overwrite = Will overwrite
+will-add = Will add
+filter-tools-placeholder = Filter tools…
+no-tools-filtered = No tools match the current filter.
+copy-stderr = Copy log
+http-status = HTTP status
+server-name-label = Server
+server-version-label = Version
+latency-label = Latency
+protocol-label = Protocol
+status-label = Status
+error-label = Error
+more-actions = More actions
+mcp-saved = Server saved.
+sync-targets-empty = No other documents available.
+sync-popover-title = Sync "{ $name }" to…
+sync-confirm-body = Sync "{ $name }" to { $count } target(s)? Existing matching entries will be overwritten and missing files will be created immediately.
+sync-summary-toast = Synced to { $ok } target(s).
+sync-summary-toast-partial = Synced { $ok }, skipped { $skipped }, failed { $failed }.
+sync-save-first = Save changes before syncing.
+sync-preview-error = Could not preview target.
+field-unsupported-other = Choose a supported transport before saving.
+
+## Sync Workbench
+sync-title = Sync Workbench
+sync-subtitle = Compare and copy MCP servers from a source document to a target document.
+sync-source = Source
+sync-target = Target
+select-source = Select source
+select-target = Select target
+will-create-file = Will create file
+status-added = Added
+status-overwritten = Overwritten
+status-unchanged = Unchanged
+status-skipped = Skipped
+select-all = Select all
+select-none = Select none
+select-changed = Select changed
+apply-sync = Apply sync
+confirm-sync-title = Confirm sync
+confirm-sync-summary = Copy { $count } servers to { $target } ({ $added } added, { $overwritten } overwritten). Changes write immediately.
+sync-overwrite-note = Existing servers with matching names in the target will be overwritten.
+sync-results = Sync results
+sync-same-doc = Source and target must be different documents.
+sync-no-selection = Select at least one server to sync.
+sync-no-source-entries = No MCP servers found in the source document.
+sync-source-missing = Source config file not found.
+sync-selection-summary = Selected { $count } · +{ $added } · ~{ $overwritten }
+sync-col-status = Status
+sync-col-detail = Detail
+sync-diff-title = Field changes
+sync-diff-select-hint = Select an overwritten server to inspect field changes.
+sync-diff-none = No field differences.
+sync-field-col = Field
+sync-before-col = Target (before)
+sync-after-col = Source (after)
+sync-filter-placeholder = Filter preview…
+sync-confirm-create-note = The target configuration file does not exist yet and will be created.
+sync-result-failed = Failed
+sync-swap = Swap source and target
+sync-preview-empty = Choose both a source and a target document to preview changes.
+sync-no-filtered-entries = No entries match the current filter.
+sync-refresh = Refresh preview
+
+## Git Snapshots
+git-title = Git Snapshots
+git-subtitle = Version and back up MCP templates and agent MCP sections in ./data/backup/ using Git.
+git-unavailable = Git is not available
+git-unavailable-hint = Install Git and ensure it is on PATH to create and restore snapshots.
+git-init = Initialize repository
+commit-message = Commit message
+commit-message-placeholder = Snapshot before updating servers
+create-snapshot = Create snapshot
+remote-url = Remote URL
+remote-url-placeholder = https://github.com/user/mcp-backup.git
+save-remote = Save remote
+push = Push
+pull = Pull
+snapshot-history = Snapshot history
+no-snapshots = No snapshots recorded yet.
+restore-selected = Restore selected
+delete-snapshot = Delete snapshot
+confirm-restore-title = Restore snapshot?
+confirm-restore-body = Restore snapshot { $id }? Selected templates and agent MCP sections will be overwritten.
+confirm-delete-snapshot-title = Delete snapshot?
+confirm-delete-snapshot-body = Delete snapshot { $id } ({ $message })? This permanently removes it from local snapshot history.
+confirm-delete-snapshot-remote-body = Delete snapshot { $id } ({ $message })? This permanently removes it from local history. A remote repository is configured, so deleting a pushed snapshot rewrites local history and may prevent fast-forward pushes.
+snapshot-created = Snapshot created.
+snapshot-deleted = Snapshot deleted.
+snapshot-restored = Snapshot restored.
+push-done = Pushed to remote.
+pull-done = Pulled from remote.
+git-last-snapshot = Last snapshot
+git-no-snapshot-yet = None yet
+git-not-initialized = Not initialized
+git-pending-changes = Pending changes
+git-pending-count = { $count } pending
+git-clean = Clean
+git-col-sha = SHA
+git-col-time = Time
+git-col-message = Message
+git-col-items = Items
+git-col-item = Item
+git-col-kind = Kind
+git-col-change = Change
+git-change-added = Added
+git-change-modified = Modified
+git-change-deleted = Deleted
+git-change-unchanged = Unchanged
+git-pending-title = Pending MCP changes
+git-pending-empty = All live templates and agent MCP sections match the latest snapshot.
+git-diff-title = Snapshot { $sha }
+git-diff-empty = No items recorded in this snapshot diff.
+git-diff-error = Could not load snapshot diff
+retry = Retry
+git-clear-selection = Back to pending
+git-remote-saved = Remote URL saved.
+git-restore-summary = Restored { $ok } item(s).
+git-restore-summary-partial = Restored { $ok }, failed { $failed }.
+git-refresh = Refresh
+git-select-commit-hint = Select a snapshot commit to compare against live configs and restore items.
+git-not-in-snapshot = Not in snapshot
+
+## Settings
+settings-title = Settings
+settings-subtitle = Appearance, language, scanning intervals, data directory, and agent paths.
+section-appearance = Appearance
+section-language = Language
+section-scanning = Scanning & Probing
+scan-interval = Scan interval
+scan-interval-hint = Automatic background refresh interval (minimum 2000 ms).
+probe-timeout = Probe timeout
+probe-timeout-hint = Timeout for each MCP handshake probe (3,000–60,000 ms / 3–60 s).
+show-missing-agents = Show not-installed agents
+milliseconds = ms
+seconds = s
+interval-invalid = Enter a valid positive number.
+interval-min = Minimum scan interval is { $ms } ms.
+timeout-min = Minimum probe timeout is { $ms } ms (allowed: 3,000–60,000 ms).
+timeout-max = Maximum probe timeout is { $ms } ms (allowed: 3,000–60,000 ms).
+settings-saved = Settings saved.
+data-directory = Data directory
+reveal-folder = Reveal folder
+agent-paths = Agent config paths
+settings-col-agent = Agent
+settings-col-status = Status
+settings-col-format = Format
+settings-col-path = Config path
+settings-col-action = Action
+reveal = Reveal
+scanning-reset = Reset
+section-data-dir = Portable Data Directory
+section-agent-paths = Agent Config Paths
+
+## Dialogs & Templates
+confirm = Confirm
+cancel = Cancel
+close = Close
+ok = OK
+create = Create
+rename = Rename
+edit = Edit
+new-template = New template
+delete-mcp-title = Delete MCP server?
+delete-mcp-body = Remove "{ $name }" from { $doc }? This writes to the file immediately.
+delete-template-title = Delete template?
+delete-template-body = Permanently delete template "{ $name }" and its MCP file from disk?
+create-template = Create template
+rename-template = Rename template
+template-name = Template name
+template-name-placeholder = e.g. Work MCPs
+template-name-required = Template name is required.
+template-empty-title = No templates yet
+template-empty-body = Create a template to reuse MCP servers across agents, or copy entries from Sync Workbench.
+paste-json-title = Paste JSON configuration
+paste-json-hint = Paste an mcpServers / servers object or a single server entry.
+paste-json-placeholder = Paste JSON or JSONC here…
+paste-json-invalid = Could not parse MCP JSON: { $message }
+import = Import
+quick-jump-placeholder = Jump to agent, template, or view…
+quick-jump-empty = No matching items.
+quick-jump-group-workflows = Workflows
+quick-jump-group-agents = Agents
+quick-jump-group-templates = Templates
+quick-jump-group-servers = Servers
+quick-jump-hint = ↑↓ to navigate · Enter to jump · Esc to close
+config-created = Config file created.
+template-renamed = Template renamed.
+template-deleted = Template deleted.
+mcp-deleted = Server deleted.
+entries-imported = { $count ->
+    [one] Imported 1 server.
+   *[other] Imported { $count } servers.
+}

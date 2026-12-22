@@ -1,0 +1,25 @@
+{
+  // User-defined prompt variables must be preserved
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "api-key",
+      "description": "API Key",
+      "password": true
+    }
+  ],
+  "servers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${input:api-key}"
+      }
+    },
+    "local": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-git"],
+    },
+  }
+}

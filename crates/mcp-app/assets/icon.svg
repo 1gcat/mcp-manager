@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222228"/>
+      <stop offset="100%" stop-color="#111114"/>
+    </linearGradient>
+    <linearGradient id="tile-border" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#454552"/>
+      <stop offset="50%" stop-color="#2A2A32"/>
+      <stop offset="100%" stop-color="#1E1E24"/>
+    </linearGradient>
+    <linearGradient id="core-green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#16A34A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Architectural dark graphite squircle tile -->
+  <rect x="48" y="48" width="928" height="928" rx="212" fill="url(#tile-bg)"/>
+  <!-- Machined inner bevel stroke -->
+  <rect x="54" y="54" width="916" height="916" rx="206" fill="none" stroke="url(#tile-border)" stroke-width="12"/>
+
+  <!-- Lower-right interlocking server coupler jaw (180° rotational symmetry) -->
+  <g fill="#9A9AA6" transform="rotate(180 512 512)">
+    <rect x="244" y="244" width="96" height="336" rx="34"/>
+    <rect x="244" y="244" width="436" height="96" rx="34"/>
+    <rect x="584" y="256" width="96" height="184" rx="34"/>
+  </g>
+
+  <!-- Upper-left interlocking client coupler jaw -->
+  <g fill="#F4F4F5">
+    <rect x="244" y="244" width="96" height="336" rx="34"/>
+    <rect x="244" y="244" width="436" height="96" rx="34"/>
+    <rect x="584" y="256" width="96" height="184" rx="34"/>
+  </g>
+
+  <!-- Central active emerald MCP handshake core -->
+  <rect x="438" y="438" width="148" height="148" rx="36" fill="url(#core-green)"/>
+</svg>

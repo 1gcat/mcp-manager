@@ -1,0 +1,7 @@
+# Prefer rsproxy sparse index: the common aliyun crates mirror lags behind
+# Cargo.lock (e.g. uuid 1.28.0) and breaks `cargo build`.
+[source.crates-io]
+replace-with = "rsproxy"
+
+[source.rsproxy]
+registry = "sparse+https://rsproxy.cn/index/"

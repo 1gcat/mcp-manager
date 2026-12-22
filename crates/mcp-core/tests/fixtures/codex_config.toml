@@ -1,0 +1,13 @@
+# user comment
+model = "gpt-5"
+
+[mcp_servers.fs]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-filesystem", "."]
+startup_timeout_sec = 20
+
+[mcp_servers.fs.env]
+FS_MODE = "ro"
+
+[profiles.default]
+approval_policy = "on-request"
