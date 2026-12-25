@@ -242,18 +242,30 @@ pub fn render_sidebar(app: &mut McpManagerApp, ui: &mut Ui<'_>) {
                             }
                         });
 
-                        let mut settings_current = next_nav.clone();
-                        if ui
-                            .sidebar_item(
-                                &mut settings_current,
-                                Some(NavTarget::Settings),
-                                cpui::t!("settings"),
-                            )
-                            .icon(IconName::Settings)
-                            .changed()
-                        {
-                            next_nav = settings_current;
-                        }
+                        let has_update = app.has_available_update();
+                        ui.row().w_fill().items_center().children(|ui| {
+                            let mut settings_current = next_nav.clone();
+                            if ui
+                                .sidebar_item(
+                                    &mut settings_current,
+                                    Some(NavTarget::Settings),
+                                    cpui::t!("settings"),
+                                )
+                                .icon(IconName::Settings)
+                                .changed()
+                            {
+                                next_nav = settings_current;
+                            }
+                            if has_update {
+                                ui.column()
+                                    .size(6, 6)
+                                    .rounded_full()
+                                    .bg(palette.status_ok)
+                                    .absolute()
+                                    .right(10)
+                                    .top((t.row_height - 6.0).max(0.0) / 2.0);
+                            }
+                        });
                     });
                 });
             });
@@ -516,6 +528,33 @@ mod tests {
 
         // Renders cleanly with amber dot present.
         let _harness = Harness::new(app);
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn sidebar_renders_with_available_update_indicator() {
+        use mcp_core::updater::{ReleaseInfo, UpdateState};
+
+        let _guard = crate::i18n::I18N_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::i18n::install_i18n("en-US");
+
+        let data_root = unique_temp_dir("update-dot");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+        assert!(!app.has_available_update());
+        app.update_state = UpdateState::Available(ReleaseInfo {
+            version: "9.9.0".into(),
+            tag_name: "v9.9.0".into(),
+            release_url: "https://github.com/1gcat/mcp-manager/releases/tag/v9.9.0".into(),
+            published_at: None,
+            notes: String::new(),
+        });
+        assert!(app.has_available_update());
+
+        let mut harness = Harness::new(app);
+        harness.frame();
+        assert!(harness.find(Role::Link, "Settings").is_some());
         let _ = std::fs::remove_dir_all(&data_root);
     }
 }

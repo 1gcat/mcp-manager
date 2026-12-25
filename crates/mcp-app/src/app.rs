@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpui::{App, AppControl, Key, Shortcut, Sort, Tone, Ui};
 use mcp_core::app_config::{load_app_config, save_app_config};
@@ -8,6 +9,7 @@ use mcp_core::domain::{
 };
 use mcp_core::git::{GitRepoStatus, SnapshotChange, SnapshotCommit};
 use mcp_core::runtime_ops::ProbeResult;
+use mcp_core::updater::{CheckTrigger, UpdateCheckOutcome, UpdateState};
 use mcp_core::{all_agent_adapters, platform, scan, sync, template_store};
 
 use crate::i18n;
@@ -173,6 +175,8 @@ pub struct McpManagerApp {
     pub sync_state: SyncWorkbenchState,
     pub git_state: GitBackupState,
     pub settings_state: SettingsState,
+    pub update_state: UpdateState,
+    update_manual_requested: bool,
     pub create_template_open: bool,
     pub create_template_name: String,
     pub create_template_error: Option<String>,
@@ -267,6 +271,8 @@ impl McpManagerApp {
             sync_state: SyncWorkbenchState::default(),
             git_state: GitBackupState::default(),
             settings_state: SettingsState::default(),
+            update_state: UpdateState::Idle,
+            update_manual_requested: false,
             create_template_open: false,
             create_template_name: String::new(),
             create_template_error: None,
@@ -331,6 +337,36 @@ impl McpManagerApp {
         self.git_status
             .as_ref()
             .is_some_and(|status| !status.pending_changes.is_empty())
+    }
+
+    pub fn has_available_update(&self) -> bool {
+        self.update_state.has_available_update()
+    }
+
+    pub fn trigger_update_check(&mut self) {
+        self.update_manual_requested = true;
+        if matches!(self.update_state, UpdateState::Checking) {
+            return;
+        }
+        self.update_state = UpdateState::Checking;
+        if let Some(worker) = &self.worker {
+            worker.send(WorkerCommand::CheckForUpdates {
+                trigger: CheckTrigger::Manual,
+            });
+        }
+    }
+
+    pub fn set_check_update_on_startup(&mut self, enabled: bool) {
+        let mut next_config = self.config.clone();
+        next_config.check_update_on_startup = enabled;
+        if let Err(err) = save_app_config(&self.data_root, &next_config) {
+            self.push_toast(ToastTone::Danger, err.to_string(), None);
+        } else {
+            self.config = next_config;
+            if let Some(worker) = &self.worker {
+                worker.send(WorkerCommand::SetCheckUpdateOnStartup(enabled));
+            }
+        }
     }
 
     pub fn is_git_busy(&self) -> bool {
@@ -1277,6 +1313,45 @@ impl McpManagerApp {
                     }
                 }
             }
+            WorkerEvent::UpdateCheckStarted { trigger } => {
+                if trigger == CheckTrigger::Manual || matches!(self.update_state, UpdateState::Idle)
+                {
+                    self.update_state = UpdateState::Checking;
+                }
+            }
+            WorkerEvent::UpdateCheckFinished { trigger, result } => {
+                let effective_trigger = if std::mem::take(&mut self.update_manual_requested) {
+                    CheckTrigger::Manual
+                } else {
+                    trigger
+                };
+                match result {
+                    Ok(UpdateCheckOutcome::UpToDate) => {
+                        self.update_state = UpdateState::UpToDate {
+                            checked_at_ms: unix_now_ms(),
+                        };
+                    }
+                    Ok(UpdateCheckOutcome::Available(release)) => {
+                        let version = release.version.clone();
+                        self.update_state = UpdateState::Available(release);
+                        if effective_trigger == CheckTrigger::Startup {
+                            self.push_toast(
+                                ToastTone::Neutral,
+                                cpui::t!("update-available-toast", version = version.as_str())
+                                    .to_string(),
+                                Some(cpui::t!("update-available-toast-desc").to_string()),
+                            );
+                        }
+                    }
+                    Err(message) => {
+                        if effective_trigger == CheckTrigger::Startup {
+                            self.update_state = UpdateState::Idle;
+                        } else {
+                            self.update_state = UpdateState::Failed { message };
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1396,6 +1471,13 @@ impl McpManagerApp {
     }
 }
 
+fn unix_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
 fn pick_initial_nav(config: &AppConfig, docs: &[DocRef]) -> Option<NavTarget> {
     if let Some(last) = &config.last_selected
         && docs
@@ -1422,6 +1504,7 @@ impl App for McpManagerApp {
             let handle = WorkerHandle::start(
                 self.data_root.clone(),
                 self.config.scan_interval_ms,
+                self.config.check_update_on_startup,
                 app.waker(),
             );
             self.worker = Some(handle);
@@ -1810,6 +1893,7 @@ mod tests {
         app.worker = Some(WorkerHandle::start(
             data_root.clone(),
             60_000,
+            false,
             cpui::Waker::new(|| {}),
         ));
 
@@ -2026,6 +2110,150 @@ startup_timeout_sec = 20
         });
         assert!(app.git_state.commit_message.is_empty());
         assert!(!app.git_state.remote_url_dirty);
+
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn update_startup_available_sets_state_and_pushes_single_toast() {
+        use mcp_core::updater::{CheckTrigger, ReleaseInfo, UpdateCheckOutcome, UpdateState};
+
+        let _guard = crate::i18n::I18N_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::i18n::install_i18n("en-US");
+
+        let data_root = unique_temp_dir("update-startup-avail");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+        assert_eq!(app.update_state, UpdateState::Idle);
+        assert!(!app.has_available_update());
+
+        app.handle_worker_event(WorkerEvent::UpdateCheckStarted {
+            trigger: CheckTrigger::Startup,
+        });
+        assert_eq!(app.update_state, UpdateState::Checking);
+
+        let release = ReleaseInfo {
+            version: "0.9.0".into(),
+            tag_name: "v0.9.0".into(),
+            release_url: "https://github.com/1gcat/mcp-manager/releases/tag/v0.9.0".into(),
+            published_at: None,
+            notes: "### New Features\n- Faster sync".into(),
+        };
+        app.handle_worker_event(WorkerEvent::UpdateCheckFinished {
+            trigger: CheckTrigger::Startup,
+            result: Ok(UpdateCheckOutcome::Available(release.clone())),
+        });
+
+        assert!(app.has_available_update());
+        assert_eq!(app.update_state, UpdateState::Available(release));
+        assert_eq!(app.pending_toasts.len(), 1);
+        assert_eq!(app.pending_toasts[0].tone, ToastTone::Neutral);
+        assert!(app.pending_toasts[0].message.contains("0.9.0"));
+        assert!(app.pending_toasts[0].description.is_some());
+
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn update_startup_error_resets_silently_to_idle_without_toast() {
+        use mcp_core::updater::{CheckTrigger, UpdateState};
+
+        let data_root = unique_temp_dir("update-startup-err");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+        app.handle_worker_event(WorkerEvent::UpdateCheckStarted {
+            trigger: CheckTrigger::Startup,
+        });
+        app.handle_worker_event(WorkerEvent::UpdateCheckFinished {
+            trigger: CheckTrigger::Startup,
+            result: Err("offline".into()),
+        });
+
+        assert_eq!(app.update_state, UpdateState::Idle);
+        assert!(app.pending_toasts.is_empty());
+
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn update_manual_error_enters_failed_without_toast_and_manual_check_promotes_inflight_startup()
+    {
+        use mcp_core::updater::{CheckTrigger, UpdateState};
+
+        let data_root = unique_temp_dir("update-manual-err");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+
+        app.trigger_update_check();
+        assert_eq!(app.update_state, UpdateState::Checking);
+        app.handle_worker_event(WorkerEvent::UpdateCheckFinished {
+            trigger: CheckTrigger::Manual,
+            result: Err("HTTP 500".into()),
+        });
+        assert_eq!(
+            app.update_state,
+            UpdateState::Failed {
+                message: "HTTP 500".into()
+            }
+        );
+        assert!(app.pending_toasts.is_empty());
+
+        // Manual trigger while a startup check is already in flight promotes the result to Manual.
+        app.update_state = UpdateState::Idle;
+        app.handle_worker_event(WorkerEvent::UpdateCheckStarted {
+            trigger: CheckTrigger::Startup,
+        });
+        assert_eq!(app.update_state, UpdateState::Checking);
+        app.trigger_update_check();
+        app.handle_worker_event(WorkerEvent::UpdateCheckFinished {
+            trigger: CheckTrigger::Startup,
+            result: Err("network timeout".into()),
+        });
+        assert_eq!(
+            app.update_state,
+            UpdateState::Failed {
+                message: "network timeout".into()
+            }
+        );
+        assert!(app.pending_toasts.is_empty());
+
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn set_check_update_on_startup_persists_to_app_config() {
+        let data_root = unique_temp_dir("persist-startup-update");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+        assert!(app.config.check_update_on_startup);
+
+        app.set_check_update_on_startup(false);
+        assert!(!app.config.check_update_on_startup);
+        assert!(!load_app_config(&data_root).unwrap().check_update_on_startup);
+
+        app.set_check_update_on_startup(true);
+        assert!(app.config.check_update_on_startup);
+        assert!(load_app_config(&data_root).unwrap().check_update_on_startup);
+
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn update_manual_started_event_transitions_state_back_to_checking_after_startup_finish() {
+        use mcp_core::updater::{CheckTrigger, UpdateCheckOutcome, UpdateState};
+
+        let data_root = unique_temp_dir("manual-started-sync");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+
+        // Simulate draining a completed startup check followed in the same batch by a newly started manual check.
+        app.handle_worker_event(WorkerEvent::UpdateCheckFinished {
+            trigger: CheckTrigger::Startup,
+            result: Ok(UpdateCheckOutcome::UpToDate),
+        });
+        assert!(matches!(app.update_state, UpdateState::UpToDate { .. }));
+
+        app.handle_worker_event(WorkerEvent::UpdateCheckStarted {
+            trigger: CheckTrigger::Manual,
+        });
+        assert_eq!(app.update_state, UpdateState::Checking);
 
         let _ = std::fs::remove_dir_all(&data_root);
     }

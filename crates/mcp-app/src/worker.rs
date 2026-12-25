@@ -12,10 +12,22 @@ use mcp_core::git::{
 };
 use mcp_core::runtime_ops::{self, ProbeResult};
 use mcp_core::scan;
+use mcp_core::updater::{self, CheckTrigger, UpdateCheckOutcome};
 
 pub const MIN_SCAN_INTERVAL_MS: u64 = 2_000;
 const MAX_PROBE_CONCURRENCY: usize = 4;
 const GIT_HISTORY_LIMIT: usize = 100;
+const STARTUP_UPDATE_DELAY: Duration = Duration::from_secs(5);
+
+type UpdateCheckFn = Arc<dyn Fn() -> Result<UpdateCheckOutcome, String> + Send + Sync>;
+
+struct CoordinatorConfig {
+    data_root: PathBuf,
+    initial_scan_interval_ms: u64,
+    check_update_on_startup: bool,
+    startup_update_delay: Duration,
+    update_checker: UpdateCheckFn,
+}
 
 #[derive(Debug)]
 pub enum WorkerCommand {
@@ -53,6 +65,10 @@ pub enum WorkerCommand {
     GitDeleteSnapshot {
         sha: String,
     },
+    CheckForUpdates {
+        trigger: CheckTrigger,
+    },
+    SetCheckUpdateOnStartup(bool),
 }
 
 #[derive(Debug)]
@@ -84,6 +100,13 @@ pub enum WorkerEvent {
     GitSnapshotDeleted {
         sha: String,
         result: Result<(), String>,
+    },
+    UpdateCheckStarted {
+        trigger: CheckTrigger,
+    },
+    UpdateCheckFinished {
+        trigger: CheckTrigger,
+        result: Result<UpdateCheckOutcome, String>,
     },
 }
 
@@ -122,7 +145,27 @@ pub struct WorkerHandle {
 }
 
 impl WorkerHandle {
-    pub fn start(data_root: PathBuf, initial_scan_interval_ms: u64, waker: cpui::Waker) -> Self {
+    pub fn start(
+        data_root: PathBuf,
+        initial_scan_interval_ms: u64,
+        check_update_on_startup: bool,
+        waker: cpui::Waker,
+    ) -> Self {
+        let update_checker: UpdateCheckFn =
+            Arc::new(|| updater::check_for_updates(env!("CARGO_PKG_VERSION")));
+        Self::start_with_config(
+            CoordinatorConfig {
+                data_root,
+                initial_scan_interval_ms,
+                check_update_on_startup,
+                startup_update_delay: STARTUP_UPDATE_DELAY,
+                update_checker,
+            },
+            waker,
+        )
+    }
+
+    fn start_with_config(config: CoordinatorConfig, waker: cpui::Waker) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::channel::<CoordinatorMsg>();
         let (event_tx, event_rx) = mpsc::channel::<WorkerEvent>();
         let active_cancel: Arc<std::sync::Mutex<Option<Arc<AtomicBool>>>> =
@@ -130,14 +173,7 @@ impl WorkerHandle {
         let active_cancel_worker = Arc::clone(&active_cancel);
 
         let coordinator = thread::spawn(move || {
-            run_coordinator(
-                data_root,
-                initial_scan_interval_ms,
-                cmd_rx,
-                event_tx,
-                waker,
-                active_cancel_worker,
-            );
+            run_coordinator(config, cmd_rx, event_tx, waker, active_cancel_worker);
         });
 
         Self {
@@ -327,14 +363,99 @@ impl ScanScheduler {
     }
 }
 
+struct StartupUpdateTimer {
+    due_at: Option<Instant>,
+}
+
+impl StartupUpdateTimer {
+    #[cfg(test)]
+    fn new(enabled: bool, now: Instant) -> Self {
+        Self::with_delay(enabled, now, STARTUP_UPDATE_DELAY)
+    }
+
+    fn with_delay(enabled: bool, now: Instant, delay: Duration) -> Self {
+        Self {
+            due_at: enabled.then(|| now + delay),
+        }
+    }
+
+    fn remaining(&self, now: Instant) -> Option<Duration> {
+        self.due_at.map(|due| due.saturating_duration_since(now))
+    }
+
+    fn is_due(&self, now: Instant) -> bool {
+        self.due_at.is_some_and(|due| now >= due)
+    }
+
+    fn cancel(&mut self) {
+        self.due_at = None;
+    }
+}
+
+struct FlagResetGuard(Arc<AtomicBool>);
+
+impl Drop for FlagResetGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+fn spawn_update_check(
+    trigger: CheckTrigger,
+    update_in_flight: &Arc<AtomicBool>,
+    event_tx: &Sender<WorkerEvent>,
+    waker: &cpui::Waker,
+    checker: &UpdateCheckFn,
+) {
+    let checker = Arc::clone(checker);
+    spawn_update_check_with(trigger, update_in_flight, event_tx, waker, move || {
+        checker()
+    });
+}
+
+fn spawn_update_check_with<F>(
+    trigger: CheckTrigger,
+    update_in_flight: &Arc<AtomicBool>,
+    event_tx: &Sender<WorkerEvent>,
+    waker: &cpui::Waker,
+    check_fn: F,
+) where
+    F: FnOnce() -> Result<UpdateCheckOutcome, String> + Send + 'static,
+{
+    if update_in_flight.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    emit(event_tx, waker, WorkerEvent::UpdateCheckStarted { trigger });
+    let guard = FlagResetGuard(Arc::clone(update_in_flight));
+    let tx = event_tx.clone();
+    let w = waker.clone();
+    thread::spawn(move || {
+        let guard = guard;
+        let result = check_fn();
+        drop(guard);
+        emit(
+            &tx,
+            &w,
+            WorkerEvent::UpdateCheckFinished { trigger, result },
+        );
+    });
+}
+
 fn run_coordinator(
-    data_root: PathBuf,
-    initial_scan_interval_ms: u64,
+    config: CoordinatorConfig,
     cmd_rx: Receiver<CoordinatorMsg>,
     event_tx: Sender<WorkerEvent>,
     waker: cpui::Waker,
     active_cancel: Arc<std::sync::Mutex<Option<Arc<AtomicBool>>>>,
 ) {
+    let CoordinatorConfig {
+        data_root,
+        initial_scan_interval_ms,
+        check_update_on_startup,
+        startup_update_delay,
+        update_checker,
+    } = config;
+
     let (git_tx, git_rx) = mpsc::channel::<GitJob>();
     let git_root = data_root.clone();
     let git_events = event_tx.clone();
@@ -346,18 +467,40 @@ fn run_coordinator(
     let batch_gen = AtomicU64::new(0);
     let latest_gen_by_doc: Arc<std::sync::Mutex<HashMap<String, u64>>> =
         Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let update_in_flight = Arc::new(AtomicBool::new(false));
 
     // Kick off an initial scan as soon as the worker starts.
     run_scan(&data_root, &event_tx, &waker);
-    let mut scheduler = ScanScheduler::new(initial_scan_interval_ms, Instant::now());
+    let now = Instant::now();
+    let mut scheduler = ScanScheduler::new(initial_scan_interval_ms, now);
+    let mut startup_update_timer =
+        StartupUpdateTimer::with_delay(check_update_on_startup, now, startup_update_delay);
 
     loop {
-        let wait = scheduler.remaining(Instant::now());
+        let now = Instant::now();
+        let scan_wait = scheduler.remaining(now);
+        let wait = match startup_update_timer.remaining(now) {
+            Some(upd_wait) => scan_wait.min(upd_wait),
+            None => scan_wait,
+        };
         match cmd_rx.recv_timeout(wait) {
             Ok(CoordinatorMsg::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {
-                run_scan(&data_root, &event_tx, &waker);
-                scheduler.reset(Instant::now());
+                let tick_now = Instant::now();
+                if startup_update_timer.is_due(tick_now) {
+                    startup_update_timer.cancel();
+                    spawn_update_check(
+                        CheckTrigger::Startup,
+                        &update_in_flight,
+                        &event_tx,
+                        &waker,
+                        &update_checker,
+                    );
+                }
+                if scheduler.remaining(tick_now).is_zero() {
+                    run_scan(&data_root, &event_tx, &waker);
+                    scheduler.reset(Instant::now());
+                }
             }
             Ok(CoordinatorMsg::Command(cmd)) => match *cmd {
                 WorkerCommand::Rescan => {
@@ -501,6 +644,23 @@ fn run_coordinator(
                 WorkerCommand::GitDeleteSnapshot { sha } => {
                     let _ = git_tx.send(GitJob::DeleteSnapshot(sha));
                 }
+                WorkerCommand::CheckForUpdates { trigger } => {
+                    if trigger == CheckTrigger::Manual {
+                        startup_update_timer.cancel();
+                    }
+                    spawn_update_check(
+                        trigger,
+                        &update_in_flight,
+                        &event_tx,
+                        &waker,
+                        &update_checker,
+                    );
+                }
+                WorkerCommand::SetCheckUpdateOnStartup(enabled) => {
+                    if !enabled {
+                        startup_update_timer.cancel();
+                    }
+                }
             },
         }
     }
@@ -582,7 +742,7 @@ mod tests {
         mcp_core::paths::ensure_data_layout_at(&tmp).unwrap();
 
         let waker = cpui::Waker::new(|| {});
-        let handle = WorkerHandle::start(tmp.clone(), 60_000, waker);
+        let handle = WorkerHandle::start(tmp.clone(), 60_000, false, waker);
         let _ = wait_for_scan(&handle, Duration::from_secs(5)).expect("initial scan ok");
 
         let mk_entry = |name: &str| McpEntry {
@@ -644,7 +804,7 @@ mod tests {
             wakes_clone.fetch_add(1, Ordering::SeqCst);
         });
 
-        let handle = WorkerHandle::start(tmp.clone(), 60_000, waker);
+        let handle = WorkerHandle::start(tmp.clone(), 60_000, false, waker);
         let first = wait_for_scan(&handle, Duration::from_secs(5)).expect("initial scan ok");
         assert!(first.len() >= 12);
 
@@ -652,6 +812,207 @@ mod tests {
         let second = wait_for_scan(&handle, Duration::from_secs(5)).expect("manual rescan ok");
         assert!(second.len() >= 12);
         assert!(wakes.load(Ordering::SeqCst) >= 2);
+
+        drop(handle);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn startup_update_scheduler_respects_cancel_and_manual_override() {
+        let start = Instant::now();
+        let mut disabled = StartupUpdateTimer::new(false, start);
+        assert_eq!(disabled.remaining(start), None);
+        assert!(!disabled.is_due(start + STARTUP_UPDATE_DELAY));
+        disabled.cancel();
+
+        let mut timer = StartupUpdateTimer::new(true, start);
+        assert_eq!(timer.remaining(start), Some(STARTUP_UPDATE_DELAY));
+        assert!(!timer.is_due(start + Duration::from_secs(4)));
+        assert!(timer.is_due(start + STARTUP_UPDATE_DELAY));
+
+        timer.cancel();
+        assert_eq!(timer.remaining(start + STARTUP_UPDATE_DELAY), None);
+        assert!(!timer.is_due(start + STARTUP_UPDATE_DELAY));
+    }
+
+    #[test]
+    fn worker_drop_exits_promptly_with_pending_startup_update_timer() {
+        let tmp =
+            std::env::temp_dir().join(format!("mcp-app-worker-update-drop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        mcp_core::paths::ensure_data_layout_at(&tmp).unwrap();
+
+        let waker = cpui::Waker::new(|| {});
+        let handle = WorkerHandle::start(tmp.clone(), 60_000, true, waker);
+        let _ = wait_for_scan(&handle, Duration::from_secs(5)).expect("initial scan ok");
+
+        let before_drop = Instant::now();
+        drop(handle);
+        assert!(
+            before_drop.elapsed() < Duration::from_secs(1),
+            "dropping WorkerHandle with a pending startup update timer must exit promptly"
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn spawn_update_check_clears_in_flight_flag_before_emitting_finished() {
+        let (event_tx, event_rx) = mpsc::channel::<WorkerEvent>();
+        let (wake_tx, wake_rx) = mpsc::channel::<bool>();
+        let update_in_flight = Arc::new(AtomicBool::new(false));
+
+        let flag_for_waker = Arc::clone(&update_in_flight);
+        let waker = cpui::Waker::new(move || {
+            let _ = wake_tx.send(flag_for_waker.load(Ordering::Acquire));
+        });
+
+        spawn_update_check_with(
+            CheckTrigger::Manual,
+            &update_in_flight,
+            &event_tx,
+            &waker,
+            || Ok(UpdateCheckOutcome::UpToDate),
+        );
+
+        let ev1 = event_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(
+            ev1,
+            WorkerEvent::UpdateCheckStarted {
+                trigger: CheckTrigger::Manual
+            }
+        ));
+        let in_flight_at_start_wake = wake_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(in_flight_at_start_wake);
+
+        let ev2 = event_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(
+            ev2,
+            WorkerEvent::UpdateCheckFinished {
+                trigger: CheckTrigger::Manual,
+                result: Ok(UpdateCheckOutcome::UpToDate)
+            }
+        ));
+        assert!(
+            !update_in_flight.load(Ordering::Acquire),
+            "update_in_flight must already be cleared when UpdateCheckFinished is received"
+        );
+        let in_flight_at_finish_wake = wake_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(
+            !in_flight_at_finish_wake,
+            "update_in_flight must be cleared before UpdateCheckFinished wakes the UI"
+        );
+
+        // Immediate retry after UpdateCheckFinished must not be dropped.
+        spawn_update_check_with(
+            CheckTrigger::Manual,
+            &update_in_flight,
+            &event_tx,
+            &waker,
+            || Err("retry ran".into()),
+        );
+        let ev3 = event_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(ev3, WorkerEvent::UpdateCheckStarted { .. }));
+        let ev4 = event_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(
+            ev4,
+            WorkerEvent::UpdateCheckFinished {
+                result: Err(ref msg),
+                ..
+            } if msg == "retry ran"
+        ));
+    }
+
+    #[test]
+    fn worker_coordinator_cancels_startup_check_and_deduplicates_concurrent_checks() {
+        let tmp = std::env::temp_dir().join(format!(
+            "mcp-app-worker-update-coord-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        mcp_core::paths::ensure_data_layout_at(&tmp).unwrap();
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (entered_tx, entered_rx) = mpsc::channel::<usize>();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let release_rx = Arc::new(std::sync::Mutex::new(release_rx));
+
+        let calls_for_cb = Arc::clone(&calls);
+        let release_for_cb = Arc::clone(&release_rx);
+        let checker: UpdateCheckFn = Arc::new(move || {
+            let n = calls_for_cb.fetch_add(1, Ordering::SeqCst) + 1;
+            let _ = entered_tx.send(n);
+            let _ = release_for_cb
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(3));
+            Ok(UpdateCheckOutcome::UpToDate)
+        });
+
+        let waker = cpui::Waker::new(|| {});
+        let handle = WorkerHandle::start_with_config(
+            CoordinatorConfig {
+                data_root: tmp.clone(),
+                initial_scan_interval_ms: 60_000,
+                check_update_on_startup: true,
+                startup_update_delay: Duration::from_millis(80),
+                update_checker: checker,
+            },
+            waker,
+        );
+        let _ = wait_for_scan(&handle, Duration::from_secs(5)).expect("initial scan ok");
+
+        // 1. Disabling startup checks before the delay expires cancels the startup check.
+        handle.send(WorkerCommand::SetCheckUpdateOnStartup(false));
+        thread::sleep(Duration::from_millis(150));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert!(
+            handle.try_recv_all().is_empty(),
+            "disabled startup check must not emit update events"
+        );
+
+        // 2. Concurrent manual checks deduplicate while one check is in flight.
+        handle.send(WorkerCommand::CheckForUpdates {
+            trigger: CheckTrigger::Manual,
+        });
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(2)).unwrap(), 1);
+        handle.send(WorkerCommand::CheckForUpdates {
+            trigger: CheckTrigger::Manual,
+        });
+        thread::sleep(Duration::from_millis(40));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // Release first check and wait for its completion event.
+        release_tx.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut finished_count = 0usize;
+        while Instant::now() < deadline && finished_count == 0 {
+            for ev in handle.try_recv_all() {
+                if matches!(ev, WorkerEvent::UpdateCheckFinished { .. }) {
+                    finished_count += 1;
+                }
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(finished_count, 1);
+
+        // 3. A subsequent manual check after completion succeeds and runs once more.
+        handle.send(WorkerCommand::CheckForUpdates {
+            trigger: CheckTrigger::Manual,
+        });
+        assert_eq!(entered_rx.recv_timeout(Duration::from_secs(2)).unwrap(), 2);
+        release_tx.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && finished_count < 2 {
+            for ev in handle.try_recv_all() {
+                if matches!(ev, WorkerEvent::UpdateCheckFinished { .. }) {
+                    finished_count += 1;
+                }
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(finished_count, 2);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
 
         drop(handle);
         let _ = std::fs::remove_dir_all(&tmp);

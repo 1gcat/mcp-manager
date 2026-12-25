@@ -377,6 +377,94 @@ jobs:
           ---
           EOF
 
+      - name: Generate changelog for update manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/${REPO}/releases/generate-notes" \
+            -f tag_name="${TAG}" \
+            -f target_commitish="${TARGET_SHA}" \
+            --jq '.body // ""' > generated-notes.md; then
+            echo "::warning::Could not generate release notes for latest.json; leaving notes empty"
+            : > generated-notes.md
+          fi
+
+      - name: Generate latest.json update manifest
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          dist = Path("dist")
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          prerelease = os.environ["PRERELEASE"].lower() == "true"
+          repo = os.environ["REPO"]
+
+          expected_assets = {
+              "windows-x64": f"mcp-manager-{tag}-x86_64-pc-windows-msvc.zip",
+              "windows-arm64": f"mcp-manager-{tag}-aarch64-pc-windows-msvc.zip",
+              "macos-arm64": f"mcp-manager-{tag}-aarch64-apple-darwin.dmg",
+              "macos-x64": f"mcp-manager-{tag}-x86_64-apple-darwin.dmg",
+              "linux-x64": f"mcp-manager-{tag}-x86_64-unknown-linux-gnu.tar.gz",
+              "linux-arm64": f"mcp-manager-{tag}-aarch64-unknown-linux-gnu.tar.gz",
+          }
+
+          assets = {}
+          for key, filename in expected_assets.items():
+              path = dist / filename
+              if not path.is_file():
+                  raise SystemExit(f"Missing expected release archive for latest.json: {path}")
+              digest = hashlib.sha256()
+              with path.open("rb") as fh:
+                  for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              assets[key] = {
+                  "name": filename,
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
+                  "size": path.stat().st_size,
+                  "sha256": digest.hexdigest(),
+              }
+
+          notes_path = Path("generated-notes.md")
+          notes = notes_path.read_text(encoding="utf-8").strip() if notes_path.is_file() else ""
+          published_at = (
+              datetime.datetime.now(datetime.timezone.utc)
+              .replace(microsecond=0)
+              .isoformat()
+              .replace("+00:00", "Z")
+          )
+
+          manifest = {
+              "schema_version": 1,
+              "version": version,
+              "tag_name": tag,
+              "prerelease": prerelease,
+              "published_at": published_at,
+              "release_url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "notes": notes,
+              "assets": assets,
+          }
+          (dist / "latest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:

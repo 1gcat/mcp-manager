@@ -4,6 +4,7 @@ use cpui::{Align, IconName, TableColumn, Ui};
 use mcp_core::app_config::save_app_config;
 use mcp_core::domain::{DocKind, DocRef, ThemeMode, normalize_locale};
 use mcp_core::platform;
+use mcp_core::updater::{RELEASES_URL, UpdateState};
 
 use crate::app::{McpManagerApp, ToastTone};
 use crate::theme::{SemanticPalette, semantic_colors};
@@ -129,8 +130,11 @@ pub fn render_settings(app: &mut McpManagerApp, ui: &mut Ui<'_>) {
     let mut next_theme: Option<ThemeMode> = None;
     let mut next_locale: Option<&'static str> = None;
     let mut next_show_missing: Option<bool> = None;
+    let mut next_check_update_on_startup: Option<bool> = None;
     let mut action_save_timing = false;
     let mut action_reset_timing = false;
+    let mut action_check_updates = false;
+    let mut action_open_url: Option<String> = None;
     let mut action_reveal_data = false;
     let mut action_reveal_agent: Option<String> = None;
 
@@ -332,7 +336,19 @@ pub fn render_settings(app: &mut McpManagerApp, ui: &mut Ui<'_>) {
 
                         ui.row().w_fill().h(1).bg(t.border);
 
-                        // Section 4: Portable Data Directory.
+                        // Section 4: Software Updates.
+                        render_updates_section(
+                            app,
+                            ui,
+                            palette,
+                            &mut next_check_update_on_startup,
+                            &mut action_check_updates,
+                            &mut action_open_url,
+                        );
+
+                        ui.row().w_fill().h(1).bg(t.border);
+
+                        // Section 5: Portable Data Directory.
                         ui.column().w_fill().gap(10).children(|ui| {
                             ui.text(cpui::t!("section-data-dir"))
                                 .text_size(13)
@@ -371,7 +387,7 @@ pub fn render_settings(app: &mut McpManagerApp, ui: &mut Ui<'_>) {
                     ui.row().w_fill().h(1).bg(t.border);
                 });
 
-                // Section 5: Agent Config Paths (12) — full pane width so long paths stay readable.
+                // Section 6: Agent Config Paths (13) — full pane width so long paths stay readable.
                 ui.column().w_fill().px(24).pt(20).gap(10).children(|ui| {
                     ui.row().gap(8).items_center().children(|ui| {
                         ui.text(cpui::t!("section-agent-paths"))
@@ -408,11 +424,22 @@ pub fn render_settings(app: &mut McpManagerApp, ui: &mut Ui<'_>) {
     if let Some(show) = next_show_missing {
         app.set_show_missing_agents(show);
     }
+    if let Some(enabled) = next_check_update_on_startup {
+        app.set_check_update_on_startup(enabled);
+    }
     if action_save_timing {
         let _ = save_timing_settings(app);
     }
     if action_reset_timing {
         reset_timing_buffers(app);
+    }
+    if action_check_updates {
+        app.trigger_update_check();
+    }
+    if let Some(url) = action_open_url
+        && let Err(err) = platform::open_url(&url)
+    {
+        app.push_toast(ToastTone::Danger, err.to_string(), None);
     }
     if action_reveal_data && let Err(err) = platform::reveal_in_file_manager(&app.data_root) {
         app.push_toast(ToastTone::Danger, err.to_string(), None);
@@ -422,6 +449,168 @@ pub fn render_settings(app: &mut McpManagerApp, ui: &mut Ui<'_>) {
     {
         app.push_toast(ToastTone::Danger, err.to_string(), None);
     }
+}
+
+fn render_updates_section(
+    app: &McpManagerApp,
+    ui: &mut Ui<'_>,
+    palette: SemanticPalette,
+    next_check_update_on_startup: &mut Option<bool>,
+    action_check_updates: &mut bool,
+    action_open_url: &mut Option<String>,
+) {
+    let t = ui.theme();
+    let current_version = env!("CARGO_PKG_VERSION");
+
+    ui.column().w_fill().gap(10).children(|ui| {
+        ui.row().w_fill().items_center().gap(8).children(|ui| {
+            ui.text(cpui::t!("section-updates"))
+                .text_size(13)
+                .font_semibold();
+            ui.spacer();
+            ui.text(format!("v{current_version}"))
+                .text_size(11)
+                .mono()
+                .tabular_nums(true)
+                .text_color(palette.text_tertiary);
+        });
+
+        let mut check_on_startup = app.config.check_update_on_startup;
+        if ui
+            .checkbox(&mut check_on_startup, cpui::t!("update-check-on-startup"))
+            .changed()
+        {
+            *next_check_update_on_startup = Some(check_on_startup);
+        }
+
+        match &app.update_state {
+            UpdateState::Idle | UpdateState::Checking | UpdateState::UpToDate { .. } => {
+                let is_checking = matches!(app.update_state, UpdateState::Checking);
+                let hint = match app.update_state {
+                    UpdateState::Checking => cpui::t!("update-checking").to_string(),
+                    UpdateState::UpToDate { .. } => {
+                        cpui::t!("update-up-to-date", version = current_version).to_string()
+                    }
+                    _ => cpui::t!("update-idle-hint").to_string(),
+                };
+                ui.row().w_fill().gap(12).items_center().children(|ui| {
+                    ui.column().fill().gap(2).children(|ui| {
+                        ui.text(cpui::t!("update-row-title"))
+                            .text_sm()
+                            .font_medium();
+                        ui.text(&hint)
+                            .text_size(11)
+                            .text_color(palette.text_tertiary);
+                    });
+                    ui.row().gap(8).items_center().children(|ui| {
+                        if is_checking {
+                            ui.spinner();
+                        }
+                        if ui
+                            .button(cpui::t!("update-check"))
+                            .outline()
+                            .small()
+                            .icon(IconName::Refresh)
+                            .disabled(is_checking)
+                            .clicked()
+                        {
+                            *action_check_updates = true;
+                        }
+                    });
+                });
+            }
+            UpdateState::Available(release) => {
+                ui.column().w_fill().gap(10).children(|ui| {
+                    ui.row().w_fill().gap(12).items_start().children(|ui| {
+                        ui.column().fill().gap(4).children(|ui| {
+                            ui.row().gap(8).items_center().children(|ui| {
+                                ui.text(cpui::t!("update-available-title"))
+                                    .text_sm()
+                                    .font_medium();
+                                ui.badge(format!("v{}", release.version)).success();
+                            });
+                            ui.text(cpui::t!("update-portable-hint"))
+                                .text_size(11)
+                                .text_color(palette.text_tertiary);
+                        });
+                        if ui
+                            .button(cpui::t!("update-open-download"))
+                            .primary()
+                            .small()
+                            .icon(IconName::ExternalLink)
+                            .clicked()
+                        {
+                            *action_open_url = Some(release.release_url.clone());
+                        }
+                    });
+
+                    if !release.notes.is_empty() {
+                        ui.column()
+                            .w_fill()
+                            .bg(palette.sidebar_bg)
+                            .border(1, t.border)
+                            .rounded_sm()
+                            .p(10)
+                            .children(|ui| {
+                                ui.scroll().max_h(160).w_fill().children(|ui| {
+                                    ui.text(&release.notes)
+                                        .w_fill()
+                                        .selectable()
+                                        .text_size(12)
+                                        .text_color(t.muted_foreground);
+                                });
+                            });
+                    }
+
+                    ui.row().gap(8).items_center().children(|ui| {
+                        if ui
+                            .button(cpui::t!("update-recheck"))
+                            .ghost()
+                            .small()
+                            .icon(IconName::Refresh)
+                            .clicked()
+                        {
+                            *action_check_updates = true;
+                        }
+                    });
+                });
+            }
+            UpdateState::Failed { message } => {
+                ui.row().w_fill().gap(12).items_start().children(|ui| {
+                    ui.column().fill().gap(4).children(|ui| {
+                        ui.text(cpui::t!("update-check-failed-title"))
+                            .text_sm()
+                            .font_medium();
+                        ui.text(message)
+                            .w_fill()
+                            .selectable()
+                            .text_size(11)
+                            .text_color(t.danger);
+                        ui.row().pt(2).children(|ui| {
+                            if ui
+                                .button(cpui::t!("update-open-releases"))
+                                .link()
+                                .small()
+                                .icon(IconName::ExternalLink)
+                                .clicked()
+                            {
+                                *action_open_url = Some(RELEASES_URL.to_string());
+                            }
+                        });
+                    });
+                    if ui
+                        .button(cpui::t!("retry"))
+                        .outline()
+                        .small()
+                        .icon(IconName::Refresh)
+                        .clicked()
+                    {
+                        *action_check_updates = true;
+                    }
+                });
+            }
+        }
+    });
 }
 
 fn render_agent_paths_table(
@@ -687,6 +876,102 @@ mod tests {
             (header_cx - dash_cx).abs() <= 2.5,
             "Action header cx ({header_cx}) misaligned with em-dash cx ({dash_cx})"
         );
+
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn settings_renders_all_update_states_and_toggles_startup_check() {
+        use mcp_core::updater::{ReleaseInfo, UpdateState};
+
+        let _guard = crate::i18n::I18N_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::i18n::install_i18n("en-US");
+
+        let data_root = unique_temp_dir("updates-ui");
+        let mut app = McpManagerApp::new(data_root.clone(), false);
+        app.nav = Some(NavTarget::Settings);
+
+        let mut harness = Harness::new(app);
+        harness.resize(1180.0, 960.0);
+        harness.frame();
+
+        // 1. Idle state: header, current version, startup checkbox, Check for updates button.
+        let current_ver = format!("v{}", env!("CARGO_PKG_VERSION"));
+        assert!(harness.find(Role::Label, "Software Updates").is_some());
+        assert!(harness.find(Role::Label, &current_ver).is_some());
+        assert!(
+            harness
+                .find(Role::CheckBox, "Check for updates on startup")
+                .is_some()
+        );
+        assert!(harness.find(Role::Button, "Check for updates").is_some());
+
+        // Toggling the startup check checkbox persists immediately.
+        harness.click(Role::CheckBox, "Check for updates on startup");
+        assert!(!harness.app.config.check_update_on_startup);
+        assert!(!load_app_config(&data_root).unwrap().check_update_on_startup);
+
+        // Clicking Check for updates transitions to Checking.
+        harness.click(Role::Button, "Check for updates");
+        assert_eq!(harness.app.update_state, UpdateState::Checking);
+        harness.frame();
+        assert!(harness.find(Role::Label, "Checking for updates…").is_some());
+        assert!(
+            harness
+                .find(Role::Button, "Check for updates")
+                .expect("Check for updates button during Checking")
+                .node
+                .is_disabled(),
+            "Check for updates button must be disabled while Checking"
+        );
+
+        // 2. UpToDate state.
+        harness.app.update_state = UpdateState::UpToDate { checked_at_ms: 1 };
+        harness.frame();
+        let up_to_date_label = format!("Up to date ({current_ver})");
+        assert!(harness.find(Role::Label, &up_to_date_label).is_some());
+
+        // 3. Available state: shows new version, portable hint, notes, Open download, Check again.
+        harness.app.update_state = UpdateState::Available(ReleaseInfo {
+            version: "9.9.0".into(),
+            tag_name: "v9.9.0".into(),
+            release_url: "https://github.com/1gcat/mcp-manager/releases/tag/v9.9.0".into(),
+            published_at: Some("2026-12-25T10:00:00Z".into()),
+            notes: "### New Features\n- Shiny update checker".into(),
+        });
+        harness.frame();
+        assert!(harness.find(Role::Label, "Update available").is_some());
+        assert!(
+            harness.find(Role::Label, "v9.9.0").is_some(),
+            "expected v9.9.0 version badge to be rendered"
+        );
+        assert!(
+            harness.all(Role::Label).into_iter().any(|el| el
+                .name()
+                .is_some_and(|n| n.contains("Shiny update checker"))),
+            "expected release notes to be rendered"
+        );
+        assert!(harness.find(Role::Button, "Open download").is_some());
+        assert!(harness.find(Role::Button, "Check again").is_some());
+
+        // 4. Failed state: shows failure title, error text, Open GitHub Releases, Retry button.
+        harness.app.update_state = UpdateState::Failed {
+            message: "HTTP 503".into(),
+        };
+        harness.frame();
+        assert!(
+            harness
+                .find(Role::Label, "Couldn't check for updates")
+                .is_some()
+        );
+        assert!(harness.find(Role::Label, "HTTP 503").is_some());
+        assert!(harness.find(Role::Button, "Open GitHub Releases").is_some());
+        assert!(harness.find(Role::Button, "Retry").is_some());
+
+        harness.click(Role::Button, "Retry");
+        assert_eq!(harness.app.update_state, UpdateState::Checking);
 
         let _ = std::fs::remove_dir_all(&data_root);
     }

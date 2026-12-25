@@ -66,6 +66,7 @@ mod tests {
         assert_eq!(cfg.theme, ThemeMode::System);
         assert!((cfg.inspector_width - 340.0).abs() < f32::EPSILON);
         assert!(!cfg.show_missing_agents);
+        assert!(cfg.check_update_on_startup);
     }
 
     #[test]
@@ -78,6 +79,7 @@ mod tests {
             theme: ThemeMode::Dark,
             inspector_width: 400.0,
             show_missing_agents: true,
+            check_update_on_startup: false,
             ..Default::default()
         };
         save_app_config(root.path(), &cfg).unwrap();

@@ -255,7 +255,7 @@ git-not-in-snapshot = 快照中不存在
 
 ## Settings
 settings-title = 设置
-settings-subtitle = 外观、语言、扫描间隔、数据目录与 Agent 路径。
+settings-subtitle = 外观、语言、扫描间隔、软件更新、数据目录与 Agent 路径。
 section-appearance = 外观
 section-language = 语言
 section-scanning = 扫描与探测
@@ -283,6 +283,21 @@ reveal = 打开
 scanning-reset = 重置
 section-data-dir = 便携数据目录
 section-agent-paths = Agent 配置路径
+section-updates = 软件更新
+update-check-on-startup = 启动时自动检查更新
+update-row-title = 版本检查
+update-idle-hint = 检查 GitHub Releases 是否有新的稳定版本。
+update-checking = 正在检查更新…
+update-up-to-date = 当前已是最新版本（v{ $version }）
+update-check = 检查更新
+update-recheck = 重新检查
+update-available-title = 发现新版本
+update-portable-hint = 打开下载页获取新版压缩包，退出 MCP Manager 后替换程序文件即可，现有 ./data 目录将完整保留。
+update-open-download = 打开下载页
+update-check-failed-title = 检查更新失败
+update-open-releases = 前往 GitHub Releases 查看
+update-available-toast = 发现新版本（v{ $version }）
+update-available-toast-desc = 前往「设置」查看更新说明并打开下载页。
 
 ## Dialogs & Templates
 confirm = 确认

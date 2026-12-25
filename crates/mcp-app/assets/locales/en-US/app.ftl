@@ -261,7 +261,7 @@ git-not-in-snapshot = Not in snapshot
 
 ## Settings
 settings-title = Settings
-settings-subtitle = Appearance, language, scanning intervals, data directory, and agent paths.
+settings-subtitle = Appearance, language, scanning, updates, data directory, and agent paths.
 section-appearance = Appearance
 section-language = Language
 section-scanning = Scanning & Probing
@@ -289,6 +289,21 @@ reveal = Reveal
 scanning-reset = Reset
 section-data-dir = Portable Data Directory
 section-agent-paths = Agent Config Paths
+section-updates = Software Updates
+update-check-on-startup = Check for updates on startup
+update-row-title = Updates
+update-idle-hint = Check GitHub Releases for a newer stable version.
+update-checking = Checking for updates…
+update-up-to-date = Up to date (v{ $version })
+update-check = Check for updates
+update-recheck = Check again
+update-available-title = Update available
+update-portable-hint = Download the latest archive, exit MCP Manager, and replace the app files. Your ./data directory is preserved.
+update-open-download = Open download
+update-check-failed-title = Couldn't check for updates
+update-open-releases = Open GitHub Releases
+update-available-toast = Update available (v{ $version })
+update-available-toast-desc = Open Settings to review release notes and download.
 
 ## Dialogs & Templates
 confirm = Confirm

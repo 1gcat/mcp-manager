@@ -103,8 +103,14 @@ pub struct AppConfig {
     pub inspector_width: f32,
     #[serde(default)]
     pub show_missing_agents: bool,
+    #[serde(default = "default_check_update_on_startup")]
+    pub check_update_on_startup: bool,
     #[serde(default)]
     pub logging: LogConfig,
+}
+
+fn default_check_update_on_startup() -> bool {
+    true
 }
 
 fn default_scan_interval_ms() -> u64 {
@@ -133,6 +139,7 @@ impl Default for AppConfig {
             theme: ThemeMode::default(),
             inspector_width: DEFAULT_INSPECTOR_WIDTH,
             show_missing_agents: false,
+            check_update_on_startup: true,
             logging: LogConfig::default(),
         }
     }
@@ -164,7 +171,12 @@ mod tests {
         assert_eq!(cfg.probe_timeout_ms, 15_000);
         assert!((cfg.inspector_width - 340.0).abs() < f32::EPSILON);
         assert!(!cfg.show_missing_agents);
+        assert!(cfg.check_update_on_startup);
         assert_eq!(normalize_locale(&cfg.locale), "en-US");
+
+        let disabled: AppConfig =
+            serde_json::from_str(r#"{"check_update_on_startup":false}"#).unwrap();
+        assert!(!disabled.check_update_on_startup);
     }
 
     #[test]

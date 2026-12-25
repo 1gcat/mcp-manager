@@ -1,12 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-#[cfg(any(
-    target_os = "linux",
-    not(any(target_os = "windows", target_os = "macos", target_os = "linux"))
-))]
-use crate::error::AppError;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -75,6 +70,18 @@ pub fn reveal_in_file_manager(path: &Path) -> AppResult<()> {
         let _ = path;
         Err(AppError::Message(unsupported_message().to_string()))
     }
+}
+
+pub fn open_url(url: &str) -> AppResult<()> {
+    if !is_supported() {
+        return Err(AppError::Message(unsupported_message().to_string()));
+    }
+    if !crate::updater::is_safe_https_url(url) {
+        return Err(AppError::Message(format!(
+            "Refusing to open unsafe URL: {url}"
+        )));
+    }
+    open::that_detached(url).map_err(|e| AppError::Message(e.to_string()))
 }
 
 #[cfg(target_os = "windows")]
@@ -259,5 +266,28 @@ mod tests {
     fn build_reveal_command_targets_explorer_without_inheriting_handles() {
         let cmd = build_reveal_command(Path::new("C:/Users/dev/.cursor/mcp.json"));
         assert_eq!(cmd.get_program(), "explorer.exe");
+    }
+
+    #[test]
+    fn open_url_rejects_non_https_and_malformed_urls() {
+        for bad in [
+            "",
+            "http://github.com/1gcat/mcp-manager",
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+            "https://user@evil.example/tag",
+            "https://github.com/1gcat/mcp manager",
+            "https://github.com/1gcat/mcp-manager\r\n",
+            "https:///no-host",
+            r"https://\",
+            r#"https://github.com/1gcat/mcp-manager/releases/tag/v1"--arg=evil"#,
+            "https://github.com:0/",
+            "https://[not-ipv6]/",
+        ] {
+            assert!(
+                open_url(bad).is_err(),
+                "expected open_url to reject unsafe url {bad:?}"
+            );
+        }
     }
 }

@@ -180,7 +180,7 @@ pub fn build_quick_jump_items(
         (
             NavTarget::Settings,
             cpui::t!("settings").to_string(),
-            "settings theme language",
+            "settings theme language update updates 更新",
         ),
     ];
     for (target, label, extra) in workflows {
@@ -1093,5 +1093,21 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&data_root);
+    }
+
+    #[test]
+    fn quick_jump_matches_settings_for_update_query() {
+        let _guard = crate::i18n::I18N_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::i18n::install_i18n("en-US");
+
+        let items = build_quick_jump_items(&[], None, &[], &[], "update");
+        assert!(
+            items
+                .iter()
+                .any(|item| item.action == QuickJumpAction::Nav(NavTarget::Settings)),
+            "expected 'update' query to match Settings workflow; got {items:?}"
+        );
     }
 }

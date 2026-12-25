@@ -10,6 +10,7 @@ pub mod runtime_ops;
 pub mod scan;
 pub mod sync;
 pub mod template_store;
+pub mod updater;
 
 pub use adapters::{all_agent_adapters, resolve_agent_by_id};
 pub use git::{
@@ -24,4 +25,7 @@ pub use scan::scan_all;
 pub use sync::{
     FieldChange, SyncItemResult, SyncPlanStatus, SyncPreview, SyncPreviewItem, SyncRequest,
     apply_sync, apply_sync_to_many, preview_sync, resolve_doc,
+};
+pub use updater::{
+    CheckTrigger, ManifestAsset, ReleaseInfo, UpdateCheckOutcome, UpdateManifest, UpdateState,
 };
