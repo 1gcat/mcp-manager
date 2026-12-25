@@ -113,9 +113,19 @@ jobs:
             libxcb1-dev
 
       - name: Install MSRV Rust toolchain
+        id: toolchain
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
+
+      - name: Activate MSRV toolchain
+        shell: bash
+        env:
+          MSRV_TOOLCHAIN: ${{ steps.toolchain.outputs.name || steps.msrv.outputs.version }}
+        run: |
+          # Override rust-toolchain.toml (channel = "stable") so both
+          # Swatinem/rust-cache and cargo check use the installed MSRV toolchain.
+          echo "RUSTUP_TOOLCHAIN=${MSRV_TOOLCHAIN}" >> "$GITHUB_ENV"
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
@@ -123,7 +133,21 @@ jobs:
           shared-key: ci-msrv-${{ steps.msrv.outputs.version }}
 
       - name: Check workspace compilation against MSRV
-        run: cargo check --workspace --all-targets --locked
+        shell: bash
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
+        run: |
+          RUSTC_VER="$(rustc --version)"
+          echo "$RUSTC_VER"
+          cargo --version
+          case "$RUSTC_VER" in
+            "rustc ${MSRV} "* | "rustc ${MSRV}."*) ;;
+            *)
+              echo "::error::Expected rustc ${MSRV}, got ${RUSTC_VER}"
+              exit 1
+              ;;
+          esac
+          cargo check --workspace --all-targets --locked
 
   # Single stable status check for GitHub Branch Protection / Rulesets.
   ci:
