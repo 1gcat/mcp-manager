@@ -1483,8 +1483,9 @@ fn render_kv_editor(
             });
         }
 
-        if let Some(idx) = remove_idx {
-            rows.remove(idx);
+        if let Some(idx) = remove_idx
+            && rows.try_remove(idx).is_some()
+        {
             *dirty = true;
         }
     });

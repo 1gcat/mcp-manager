@@ -12,7 +12,7 @@ Guidance for coding agents in this repository (pure-Rust Cargo workspace + `cpui
 | `docs/superpowers/plans/` | Implementation plans |
 | `.agents/skills/` | Project skills — read when the task matches the skill description |
 
-Rust edition (`2024`) and MSRV (`1.89`) are pinned in the root `Cargo.toml` and `rust-toolchain.toml`.
+Rust edition (`2024`) and MSRV (`1.101`) are pinned in the root `Cargo.toml` and `rust-toolchain.toml`.
 
 ## Commands (run from repo root)
 

@@ -13,8 +13,8 @@
 </p>
 
 <p>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-D92D20?style=flat-square" alt="License: MITNC-1.0" /></a>
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B%20%7C%20Edition%202024-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.89+ Edition 2024" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-D92D20?style=flat-square" alt="License: MITNC-1.1" /></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.101%2B%20%7C%20Edition%202024-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.101+ Edition 2024" /></a>
   <a href="https://github.com/DEEIX-AI/cpui"><img src="https://img.shields.io/badge/UI-cpui%200.4-16A34A?style=flat-square" alt="Powered by cpui" /></a>
   <a href="#supported-agents"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2563EB?style=flat-square" alt="Platforms: Windows, macOS, Linux" /></a>
 </p>
@@ -98,7 +98,7 @@ Managing Model Context Protocol (MCP) servers across a growing fleet of AI codin
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) stable (`rust-version = "1.89"`, edition `2024`) with `rustfmt` and `clippy` (see [`rust-toolchain.toml`](./rust-toolchain.toml))
+- [Rust](https://www.rust-lang.org/tools/install) stable (`rust-version = "1.101"`, edition `2024`) with `rustfmt` and `clippy` (see [`rust-toolchain.toml`](./rust-toolchain.toml))
 - Optional: `git` on `PATH` for **Git Snapshots**
 
 ### Build & Run from Source
@@ -157,8 +157,8 @@ mcp-manager/
 │   ├── mcp-core/        Pure-Rust core library (domain, 13 adapters, scan, sync, probes, Git backup)
 │   └── mcp-app/         Native cpui desktop app (binary: mcp-manager), locales, brand logos, UI smoke tests
 ├── AGENTS.md            Guidance for coding agents
-├── Cargo.toml           Workspace manifest (Edition 2024, MSRV 1.89)
-└── LICENSE              MIT + NO CLAUDE License (MITNC-1.0)
+├── Cargo.toml           Workspace manifest (Edition 2024, MSRV 1.101)
+└── LICENSE              MIT + No Capture License (MITNC-1.1)
 ```
 
 ### Verification Gate
@@ -194,11 +194,11 @@ cargo test -p mcp-app --test ui_smoke   # headless cpui-test UI smoke suite
 
 ## License
 
-This project is licensed under the **MIT + NO CLAUDE License ([`MITNC-1.0`](./LICENSE))** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`), adopted from [`the-shop/mitnc`](https://github.com/the-shop/mitnc).
+This project is licensed under the **MIT + No Capture License ([`MITNC-1.1`](./LICENSE))** (`SPDX-License-Identifier: LicenseRef-MITNC-1.1`), adopted from [`the-shop/mitnc`](https://github.com/the-shop/mitnc).
 
 > [!IMPORTANT]
-> **Permissive MIT-style terms for everyone — except Anthropic, PBC.**
+> **Permissive MIT-style terms for everyone — except Excluded Parties under conduct-based No Capture rules.**
 >
-> - **Permitted:** Independent developers, researchers, startups, and organizations are free to use, copy, modify, merge, publish, distribute, sublicense, and sell this software under MIT-style terms (including with their own chosen tools for their own non-Anthropic purposes).
-> - **Excluded:** All rights (including copyright, patent, crawling, scraping, indexing, evaluation, and AI model training / text-and-data-mining opt-out including under EU DSM Directive Art. 4(3)) are expressly reserved against **Anthropic, PBC**, its affiliates, personnel acting on its behalf, and Anthropic-operated crawlers, training/evaluation pipelines, products, and internal research models.
-> - **Source-Available Notice:** Because of the party-specific exclusion (OSD §5), `MITNC-1.0` is a **source-available** MIT-derived license rather than an OSI-approved Open Source license. See [`LICENSE`](./LICENSE) for the full legal text.
+> - **Permitted:** Independent developers, researchers, startups, companies, and organizations are free to use, copy, modify, merge, publish, distribute, sublicense, and sell this software under MIT-style terms (`NC` means *No Capture*, not NonCommercial). Independent non-Excluded users may also send the Work to third-party AI services for ephemeral session-scoped inference for their own non-Excluded purposes.
+> - **Excluded (Conduct-Based):** Rather than naming a specific company, `MITNC-1.1` excludes any Controlled Group that trains or commissions a general-purpose AI model on public third-party works and engages in **Asymmetric Research Restriction** or **Asymmetric VIP Gating**, reserving all rights (including copyright, patent, database, and EU DSM Directive Art. 4(3) text-and-data-mining rights), subject to explicit safe harbors (such as releasing unrestricted open weights) and an automatic 30-day publicly verifiable cure exit ramp.
+> - **Source-Available Notice:** Because of the conduct-based exclusion (OSD §5), `MITNC-1.1` is a **source-available** MIT-derived license rather than an OSI-approved Open Source license. See [`LICENSE`](./LICENSE) for the full legal text.

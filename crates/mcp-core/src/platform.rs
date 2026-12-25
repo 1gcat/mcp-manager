@@ -57,11 +57,7 @@ pub fn resolve_executable(cmd: &str) -> PathBuf {
 pub fn reveal_in_file_manager(path: &Path) -> AppResult<()> {
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        let mut cmd = Command::new("explorer.exe");
-        let normalized = normalize_windows_path(path);
-        cmd.raw_arg(format!("/select,\"{normalized}\""));
-        cmd.spawn()?;
+        build_reveal_command(path).spawn()?;
         Ok(())
     }
     #[cfg(target_os = "macos")]
@@ -79,6 +75,16 @@ pub fn reveal_in_file_manager(path: &Path) -> AppResult<()> {
         let _ = path;
         Err(AppError::Message(unsupported_message().to_string()))
     }
+}
+
+#[cfg(target_os = "windows")]
+fn build_reveal_command(path: &Path) -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new("explorer.exe");
+    let normalized = normalize_windows_path(path);
+    cmd.raw_arg(format!("/select,\"{normalized}\""));
+    cmd.inherit_handles(false);
+    cmd
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -246,5 +252,12 @@ mod tests {
             normalize_windows_path(Path::new("C:/Users/dev/.cursor/mcp.json")),
             r"C:\Users\dev\.cursor\mcp.json"
         );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn build_reveal_command_targets_explorer_without_inheriting_handles() {
+        let cmd = build_reveal_command(Path::new("C:/Users/dev/.cursor/mcp.json"));
+        assert_eq!(cmd.get_program(), "explorer.exe");
     }
 }

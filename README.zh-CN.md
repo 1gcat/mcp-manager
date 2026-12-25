@@ -13,8 +13,8 @@
 </p>
 
 <p>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-D92D20?style=flat-square" alt="License: MITNC-1.0" /></a>
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B%20%7C%20Edition%202024-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.89+ Edition 2024" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-D92D20?style=flat-square" alt="License: MITNC-1.1" /></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.101%2B%20%7C%20Edition%202024-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.101+ Edition 2024" /></a>
   <a href="https://github.com/DEEIX-AI/cpui"><img src="https://img.shields.io/badge/UI-cpui%200.4-16A34A?style=flat-square" alt="Powered by cpui" /></a>
   <a href="#支持的-agent"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2563EB?style=flat-square" alt="平台支持：Windows、macOS、Linux" /></a>
 </p>
@@ -98,7 +98,7 @@
 
 ### 环境要求
 
-- [Rust](https://www.rust-lang.org/tools/install) stable（`rust-version = "1.89"`，Edition `2024`），并安装 `rustfmt` 与 `clippy`（见 [`rust-toolchain.toml`](./rust-toolchain.toml)）
+- [Rust](https://www.rust-lang.org/tools/install) stable（`rust-version = "1.101"`，Edition `2024`），并安装 `rustfmt` 与 `clippy`（见 [`rust-toolchain.toml`](./rust-toolchain.toml)）
 - 可选：`PATH` 中安装 `git`，用于 **Git 快照** 功能
 
 ### 从源码构建与运行
@@ -157,8 +157,8 @@ mcp-manager/
 │   ├── mcp-core/        纯 Rust 核心库（领域模型、13 个适配器、扫描、同步、探测、Git 备份）
 │   └── mcp-app/         原生 cpui 桌面应用（二进制名 mcp-manager）、多语言、品牌图标、UI 冒烟测试
 ├── AGENTS.md            面向编码 Agent 的开发规范
-├── Cargo.toml           Workspace 清单（Edition 2024，MSRV 1.89）
-└── LICENSE              MIT + NO CLAUDE License（MITNC-1.0）
+├── Cargo.toml           Workspace 清单（Edition 2024，MSRV 1.101）
+└── LICENSE              MIT + No Capture License（MITNC-1.1）
 ```
 
 ### 校验门禁
@@ -194,11 +194,11 @@ cargo test -p mcp-app --test ui_smoke   # cpui-test 无头 UI 冒烟测试
 
 ## 许可证
 
-本项目采用 **MIT + NO CLAUDE License（[`MITNC-1.0`](./LICENSE)）**（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`），协议源自 [`the-shop/mitnc`](https://github.com/the-shop/mitnc)。
+本项目采用 **MIT + No Capture License（[`MITNC-1.1`](./LICENSE)）**（`SPDX-License-Identifier: LicenseRef-MITNC-1.1`），协议源自 [`the-shop/mitnc`](https://github.com/the-shop/mitnc)。
 
 > [!IMPORTANT]
-> **面向所有人的 MIT 风格宽松授权——Anthropic, PBC 除外。**
+> **面向所有非排除主体的 MIT 风格宽松授权——基于行为触发的 No Capture 排除规则。**
 >
-> - **允许范围：** 独立开发者、研究人员、初创团队与各类组织均可按 MIT 风格条款自由使用、复制、修改、合并、发布、分发、再许可及销售本软件（包括在非 Anthropic 用途下搭配自有工具使用）。
-> - **排除范围：** 针对 **Anthropic, PBC**、其关联实体、代其行事的人员，以及由其拥有、运营或控制的爬虫、训练/评测管线、产品与内部研究模型，本项目明确保留全部权利（包括著作权、专利权、抓取、索引、评测及包括欧盟 DSM 指令第 4(3) 条在内的文本与数据挖掘 / 模型训练选择退出权）。
-> - **Source-Available 说明：** 由于包含针对特定主体的排除条款（不符合 OSD §5），`MITNC-1.0` 属于基于 MIT 衍生的 **source-available（源码可用）** 协议，而非 OSI 认证的开源许可证。完整法律文本请查阅根目录 [`LICENSE`](./LICENSE)。
+> - **允许范围：** 独立开发者、研究人员、初创团队与各类组织均可按 MIT 风格条款自由使用、复制、修改、合并、发布、分发、再许可及销售本软件（`NC` 指 *No Capture*，而非禁止商用）。独立的非排除用户仍可将本作品发送给第三方 AI 服务用于自身的瞬时会话推理，但该服务不获得任何保留、训练、评测或蒸馏权利。
+> - **排除范围（基于行为）：** 与 1.0 点名特定公司不同，`MITNC-1.1` 改为基于行为界定排除主体：若某控制集团基于公开第三方作品训练或委托训练通用 AI 模型，同时实施**不对称研究限制（Asymmetric Research Restriction）**或**不对称 VIP 门控（Asymmetric VIP Gating）**，则本项目对其保留全部权利（包括著作权、专利权、数据库权及欧盟 DSM 指令第 4(3) 条等文本与数据挖掘选择退出权）；同时提供明确的安全港条款（如公开发布无限制开源权重）以及连续 30 天可公开验证整改后的自动恢复路径。
+> - **Source-Available 说明：** 由于包含基于行为的排除条款（不符合 OSD §5），`MITNC-1.1` 属于基于 MIT 衍生的 **source-available（源码可用）** 协议，而非 OSI 认证的开源许可证。完整法律文本请查阅根目录 [`LICENSE`](./LICENSE)。

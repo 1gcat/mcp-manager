@@ -5,7 +5,7 @@ members = ["crates/mcp-core", "crates/mcp-app"]
 [workspace.package]
 version = "0.2.1"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.101"
 license-file = "LICENSE"
 repository = "https://github.com/1gcat/mcp-manager"
 
@@ -15,3 +15,4 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+trim-paths = "object"
