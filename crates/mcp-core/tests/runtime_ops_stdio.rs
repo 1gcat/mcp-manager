@@ -227,6 +227,20 @@ fn test_windows_cmd_shim_resolution(exe: &str) {
 }
 
 #[cfg(windows)]
+fn test_windows_cmd_shim_prefers_cmd_over_posix_sibling(exe: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let posix_shim = dir.path().join("codegraph-mock");
+    let cmd_shim = dir.path().join("codegraph-mock.cmd");
+    std::fs::write(&posix_shim, "#!/bin/sh\necho posix shim\n").unwrap();
+    std::fs::write(&cmd_shim, format!("@echo off\r\n\"{exe}\"\r\n")).unwrap();
+
+    let entry = stdio_entry("codegraph-mock", posix_shim.to_str().unwrap(), "ok");
+    let res = probe_entry(&entry, Duration::from_secs(5));
+    assert_eq!(res.status, ProbeStatus::Connected, "{res:?}");
+    assert_eq!(res.tools.len(), 2);
+}
+
+#[cfg(windows)]
 fn test_windows_cmd_shim_terminates_hanging_grandchild(exe: &str) {
     let dir = tempfile::tempdir().unwrap();
     let shim_cmd = dir.path().join("hang-shim.cmd");
@@ -275,6 +289,8 @@ fn run_tests() {
     test_times_out_and_terminates_hanging_child(exe_str);
     #[cfg(windows)]
     test_windows_cmd_shim_resolution(exe_str);
+    #[cfg(windows)]
+    test_windows_cmd_shim_prefers_cmd_over_posix_sibling(exe_str);
     #[cfg(windows)]
     test_windows_cmd_shim_terminates_hanging_grandchild(exe_str);
     println!("runtime_ops_stdio: all tests passed");

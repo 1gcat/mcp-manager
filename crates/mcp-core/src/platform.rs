@@ -6,7 +6,7 @@ use crate::error::{AppError, AppResult};
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 const DEFAULT_PATHEXT: &[&str] = &[".EXE", ".CMD", ".BAT", ".COM"];
 
 pub fn is_supported() -> bool {
@@ -114,25 +114,36 @@ fn has_path_separator(cmd: &str) -> bool {
     cmd.contains('/') || cmd.contains('\\')
 }
 
+#[cfg(any(windows, test))]
+fn parse_windows_pathext(raw: &str) -> Vec<String> {
+    let mut exts = Vec::new();
+    for entry in raw.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let normalized = if entry.starts_with('.') {
+            entry.to_string()
+        } else {
+            format!(".{entry}")
+        };
+        let is_spawnable = DEFAULT_PATHEXT
+            .iter()
+            .any(|allowed| allowed.eq_ignore_ascii_case(&normalized));
+        let already_present = exts
+            .iter()
+            .any(|existing: &String| existing.eq_ignore_ascii_case(&normalized));
+        if is_spawnable && !already_present {
+            exts.push(normalized);
+        }
+    }
+    if exts.is_empty() {
+        return DEFAULT_PATHEXT.iter().map(|s| (*s).to_string()).collect();
+    }
+    exts
+}
+
 fn default_pathext() -> Vec<String> {
     #[cfg(windows)]
     {
         if let Some(raw) = std::env::var_os("PATHEXT") {
-            let exts: Vec<String> = raw
-                .to_string_lossy()
-                .split(';')
-                .filter(|s| !s.is_empty())
-                .map(|s| {
-                    if s.starts_with('.') {
-                        s.to_string()
-                    } else {
-                        format!(".{s}")
-                    }
-                })
-                .collect();
-            if !exts.is_empty() {
-                return exts;
-            }
+            return parse_windows_pathext(&raw.to_string_lossy());
         }
         DEFAULT_PATHEXT.iter().map(|s| (*s).to_string()).collect()
     }
@@ -158,19 +169,29 @@ fn executable_search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+fn has_pathext_extension(candidate: &Path, pathext: &[String]) -> bool {
+    let Some(ext) = candidate.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    pathext.iter().any(|allowed| {
+        allowed
+            .strip_prefix('.')
+            .unwrap_or(allowed)
+            .eq_ignore_ascii_case(ext)
+    })
+}
+
 fn check_candidate_path(candidate: &Path, pathext: &[String]) -> Option<PathBuf> {
-    if candidate.is_file() {
-        return Some(candidate.to_path_buf());
+    if pathext.is_empty() || has_pathext_extension(candidate, pathext) {
+        return candidate.is_file().then(|| candidate.to_path_buf());
     }
-    if candidate.extension().is_none() {
-        let base = candidate.as_os_str();
-        for ext in pathext {
-            let mut with_ext = base.to_os_string();
-            with_ext.push(ext);
-            let p = PathBuf::from(with_ext);
-            if p.is_file() {
-                return Some(p);
-            }
+    let base = candidate.as_os_str();
+    for ext in pathext {
+        let mut with_ext = base.to_os_string();
+        with_ext.push(ext);
+        let p = PathBuf::from(with_ext);
+        if p.is_file() {
+            return Some(p);
         }
     }
     None
@@ -240,6 +261,119 @@ mod tests {
             resolve_executable_in("missing-tool", &[dir.path().to_path_buf()], &exts),
             PathBuf::from("missing-tool")
         );
+    }
+
+    #[test]
+    fn resolve_executable_prefers_pathext_over_extensionless_sibling() {
+        let dir = tempfile::tempdir().unwrap();
+        let posix_shim = dir.path().join("codegraph");
+        let cmd_shim = dir.path().join("codegraph.CMD");
+        std::fs::write(&posix_shim, b"#!/bin/sh\nexec node \"$@\"\n").unwrap();
+        std::fs::write(&cmd_shim, b"@echo off\r\n").unwrap();
+        let exts = vec![".EXE".into(), ".CMD".into(), ".BAT".into(), ".COM".into()];
+
+        assert_eq!(
+            resolve_executable_in("codegraph", &[dir.path().to_path_buf()], &exts),
+            cmd_shim
+        );
+        assert_eq!(
+            resolve_executable_in(posix_shim.to_str().unwrap(), &[], &exts),
+            cmd_shim
+        );
+    }
+
+    #[test]
+    fn resolve_executable_skips_extensionless_shim_in_earlier_path_dir() {
+        let dir1 = tempfile::tempdir().unwrap();
+        let dir2 = tempfile::tempdir().unwrap();
+        std::fs::write(dir1.path().join("codegraph"), b"#!/bin/sh\n").unwrap();
+        let real_exe = dir2.path().join("codegraph.EXE");
+        std::fs::write(&real_exe, b"").unwrap();
+        let exts = vec![".EXE".into(), ".CMD".into(), ".BAT".into(), ".COM".into()];
+
+        assert_eq!(
+            resolve_executable_in(
+                "codegraph",
+                &[dir1.path().to_path_buf(), dir2.path().to_path_buf()],
+                &exts
+            ),
+            real_exe
+        );
+    }
+
+    #[test]
+    fn resolve_executable_resolves_dotted_command_names_via_pathext() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("python3.12"), b"#!/bin/sh\n").unwrap();
+        let exe = dir.path().join("python3.12.EXE");
+        std::fs::write(&exe, b"").unwrap();
+        let exts = vec![".EXE".into(), ".CMD".into(), ".BAT".into(), ".COM".into()];
+
+        assert_eq!(
+            resolve_executable_in("python3.12", &[dir.path().to_path_buf()], &exts),
+            exe
+        );
+    }
+
+    #[test]
+    fn resolve_executable_respects_explicit_pathext_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("tool.EXE"), b"").unwrap();
+        let cmd_file = dir.path().join("tool.cmd");
+        std::fs::write(&cmd_file, b"@echo off\r\n").unwrap();
+        let exts = vec![".EXE".into(), ".CMD".into(), ".BAT".into(), ".COM".into()];
+
+        assert_eq!(
+            resolve_executable_in("tool.cmd", &[dir.path().to_path_buf()], &exts),
+            cmd_file
+        );
+    }
+
+    #[test]
+    fn resolve_executable_matches_extensionless_file_without_pathext() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("codegraph");
+        std::fs::write(&bin, b"#!/bin/sh\n").unwrap();
+
+        assert_eq!(
+            resolve_executable_in("codegraph", &[dir.path().to_path_buf()], &[]),
+            bin
+        );
+    }
+
+    #[test]
+    fn parse_windows_pathext_filters_unspawnable_extensions_and_preserves_order() {
+        assert_eq!(
+            parse_windows_pathext(".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC;.CPL"),
+            vec![".COM", ".EXE", ".BAT", ".CMD"]
+        );
+        assert_eq!(
+            parse_windows_pathext(" .cmd ; EXE ; .bat ; .CMD ; .js "),
+            vec![".cmd", ".EXE", ".bat"]
+        );
+        assert_eq!(
+            parse_windows_pathext(".VBS;.JS;"),
+            vec![".EXE", ".CMD", ".BAT", ".COM"]
+        );
+        assert_eq!(
+            parse_windows_pathext(""),
+            vec![".EXE", ".CMD", ".BAT", ".COM"]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn default_pathext_only_contains_spawnable_windows_extensions() {
+        let exts = default_pathext();
+        assert!(!exts.is_empty());
+        for ext in &exts {
+            assert!(
+                DEFAULT_PATHEXT
+                    .iter()
+                    .any(|allowed| allowed.eq_ignore_ascii_case(ext)),
+                "unexpected non-spawnable PATHEXT entry: {ext}"
+            );
+        }
     }
 
     #[test]
